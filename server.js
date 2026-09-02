@@ -32,6 +32,7 @@ app.get('/api/config', (_req, res) => {
 app.use('/api/files', filesRouter);
 app.use('/api/storage', storageRouter);
 
+app.get('/', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('/files', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'files.html')));
 app.get('/text', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'text.html')));
 
