@@ -1,4 +1,4 @@
-/* Helpers shared by the upload and library pages. */
+/* Helpers shared across all pages of File Vault. */
 
 function formatBytes(bytes) {
   if (!bytes) return '0 B';
@@ -33,7 +33,6 @@ function fileIcon(name = '', type = '') {
   return '📦';
 }
 
-/** Short label for the type column: "image/png" -> "PNG". */
 function shortType(name = '', type = '') {
   const ext = name.includes('.') ? name.split('.').pop().toUpperCase() : '';
   if (ext && ext.length <= 5) return ext;
@@ -42,7 +41,7 @@ function shortType(name = '', type = '') {
 }
 
 function escapeHtml(text) {
-  return String(text).replace(/[&<>"']/g, (c) => (
+  return String(text || '').replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
   ));
 }
@@ -54,17 +53,74 @@ function toast(message) {
   el.textContent = message;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
 }
 
-/* ------------------------------------------------------------ storage meter */
+async function copyToClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Copied link to clipboard!');
+  } catch {
+    const input = document.createElement('input');
+    input.value = text;
+    document.body.appendChild(input);
+    input.select();
+    document.execCommand('copy');
+    document.body.removeChild(input);
+    toast('Copied link to clipboard!');
+  }
+}
 
-/*
- * The bar in the middle of the nav bar. Three zones, left to right:
- * everything else on the disk, this vault's share, then free space. When the
- * deployment cannot report a capacity, the bar is dropped and only the
- * stored-bytes figure is shown rather than inventing a ceiling.
- */
+/* ------------------------------------------------ Session Active Timer */
+
+let sessionActiveSeconds = Number(sessionStorage.getItem('fv_session_active_seconds')) || 0;
+let sessionTimerInterval;
+
+function formatSessionTime(totalSec) {
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return hrs > 0 ? `${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+}
+
+function initSessionTimer() {
+  const el = document.getElementById('session-timer-text');
+  if (!el) return;
+
+  el.textContent = formatSessionTime(sessionActiveSeconds);
+
+  clearInterval(sessionTimerInterval);
+  sessionTimerInterval = setInterval(() => {
+    if (!document.hidden) {
+      sessionActiveSeconds += 1;
+      sessionStorage.setItem('fv_session_active_seconds', String(sessionActiveSeconds));
+      el.textContent = formatSessionTime(sessionActiveSeconds);
+    }
+  }, 1000);
+}
+
+/* ------------------------------------------------ Track Newly Uploaded Files */
+
+function trackNewFiles(fileIds = []) {
+  if (!fileIds.length) return;
+  let existing = [];
+  try {
+    existing = JSON.parse(sessionStorage.getItem('fv_new_file_ids') || '[]');
+  } catch {}
+  const combined = Array.from(new Set([...existing, ...fileIds]));
+  sessionStorage.setItem('fv_new_file_ids', JSON.stringify(combined));
+}
+
+function getNewFileIds() {
+  try {
+    return JSON.parse(sessionStorage.getItem('fv_new_file_ids') || '[]');
+  } catch {
+    return [];
+  }
+}
+
+/* ------------------------------------------------------------ Storage Meter */
 
 let storagePollTimer;
 
@@ -79,13 +135,7 @@ function renderStorage(data) {
 
   const vaultBytes = data.vault?.bytes || 0;
   const { files, pads } = data.vault || {};
-  /*
-   * Two different measurements, so they are labelled as such: the headline is
-   * what MongoDB physically occupies (compressed, and what a quota is charged
-   * against), while the breakdown is raw content size. On compressible data the
-   * breakdown can exceed the headline, which looks like a bug unless it says
-   * which is which.
-   */
+
   const detail = [
     `Vault: ${formatBytes(vaultBytes)} on disk`,
     `Content: ${files?.count || 0} file${files?.count === 1 ? '' : 's'} — ${formatBytes(files?.bytes || 0)}`,
@@ -95,16 +145,12 @@ function renderStorage(data) {
   if (data.total === null) {
     bar.hidden = true;
     labelEl.textContent = `${formatBytes(vaultBytes)} stored`;
-    detail.push('', 'Capacity is not reported by this database.',
-      'Set STORAGE_QUOTA_MB to measure against a known limit.');
     wrap.title = detail.join('\n');
     wrap.hidden = false;
     return;
   }
 
   const pct = (n) => Math.max(0, Math.min(100, (n / data.total) * 100));
-  // The vault sits inside the used total, so the rest of the disk is what is
-  // left after subtracting it — never let rounding push the pair over 100%.
   const vaultPct = pct(Math.min(vaultBytes, data.used));
   const otherPct = Math.max(0, pct(data.used) - vaultPct);
   const usedPct = Math.round(pct(data.used));
@@ -112,21 +158,9 @@ function renderStorage(data) {
   bar.hidden = false;
   otherEl.style.width = `${otherPct}%`;
   vaultEl.style.width = `${vaultPct}%`;
-  // A vault too small to see still deserves a visible sliver.
   vaultEl.classList.toggle('hairline', vaultBytes > 0 && vaultPct < 0.6);
 
-  bar.setAttribute('aria-valuenow', String(usedPct));
-  bar.setAttribute('aria-valuetext',
-    `${formatBytes(data.used)} of ${formatBytes(data.total)} used`);
-
   labelEl.textContent = `${formatBytes(data.used)} / ${formatBytes(data.total)}`;
-  labelEl.classList.toggle('tight', usedPct >= 90);
-
-  detail.push('',
-    data.basis === 'quota'
-      ? `Quota: ${formatBytes(data.used)} of ${formatBytes(data.total)} used`
-      : `Disk behind MongoDB: ${formatBytes(data.used)} of ${formatBytes(data.total)} used`,
-    `Free: ${formatBytes(data.available)}`);
   wrap.title = detail.join('\n');
   wrap.hidden = false;
 }
@@ -137,7 +171,7 @@ async function refreshStorage() {
     const res = await fetch('/api/storage');
     if (!res.ok) return;
     renderStorage(await res.json());
-  } catch { /* the meter is ambient — never interrupt the page for it */ }
+  } catch {}
 }
 
 function initStorageMeter() {
@@ -147,9 +181,9 @@ function initStorageMeter() {
   storagePollTimer = setInterval(() => {
     if (!document.hidden) refreshStorage();
   }, 20000);
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) refreshStorage();
-  });
 }
 
-document.addEventListener('DOMContentLoaded', initStorageMeter);
+document.addEventListener('DOMContentLoaded', () => {
+  initStorageMeter();
+  initSessionTimer();
+});

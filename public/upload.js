@@ -157,6 +157,7 @@ function uploadOne(item) {
       if (xhr.status >= 200 && xhr.status < 300 && body.uploaded?.length) {
         item.status = 'done';
         item.progress = 100;
+        item.newId = body.uploaded[0].id;
       } else {
         item.status = 'error';
         item.message = failure?.error || body.error || `Upload failed (HTTP ${xhr.status}).`;
@@ -205,6 +206,10 @@ uploadBtn.addEventListener('click', async () => {
   uploading = false;
   render();
 
+  const okItems = queue.filter((i) => i.status === 'done' && i.newId);
+  if (okItems.length) {
+    trackNewFiles(okItems.map(i => i.newId));
+  }
   const ok = queue.filter((i) => i.status === 'done').length;
   const bad = queue.filter((i) => i.status === 'error').length;
   toast(bad ? `${ok} uploaded, ${bad} failed.` : `${ok} file${ok === 1 ? '' : 's'} stored in MongoDB.`);

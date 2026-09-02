@@ -1,5 +1,8 @@
 const rowsEl = document.getElementById('rows');
+const gridContainer = document.getElementById('grid-container');
+const tableContainer = document.getElementById('table-container');
 const emptyEl = document.getElementById('empty');
+const emptyMessage = document.getElementById('empty-message');
 const statsEl = document.getElementById('stats');
 const searchEl = document.getElementById('search');
 const sortEl = document.getElementById('sort');
@@ -7,8 +10,50 @@ const pagerEl = document.getElementById('pager');
 const prevBtn = document.getElementById('prev');
 const nextBtn = document.getElementById('next');
 const pageLabel = document.getElementById('page-label');
+const selectAllCb = document.getElementById('select-all');
 
-const state = { page: 1, limit: 25, search: '', sort: 'date', dir: 'desc', pages: 1 };
+const viewTableBtn = document.getElementById('view-table');
+const viewGridBtn = document.getElementById('view-grid');
+const batchBar = document.getElementById('batch-bar');
+const batchInfo = document.getElementById('batch-info');
+const batchDownloadBtn = document.getElementById('batch-download');
+const batchDeleteBtn = document.getElementById('batch-delete');
+
+const previewModal = document.getElementById('preview-modal');
+const modalCloseBtn = document.getElementById('modal-close');
+const modalFilename = document.getElementById('modal-filename');
+const previewBox = document.getElementById('preview-box');
+const detailId = document.getElementById('detail-id');
+const detailType = document.getElementById('detail-type');
+const detailSize = document.getElementById('detail-size');
+const detailDate = document.getElementById('detail-date');
+const modalCopyLink = document.getElementById('modal-copy-link');
+const modalDownload = document.getElementById('modal-download');
+const modalDelete = document.getElementById('modal-delete');
+
+const state = {
+  page: 1,
+  limit: 24,
+  search: '',
+  sort: 'date',
+  dir: 'desc',
+  category: 'all',
+  view: 'table',
+  pages: 1,
+  files: [],
+  selectedIds: new Set(),
+  currentFile: null,
+};
+
+function getCategory(name = '', type = '') {
+  const ext = name.split('.').pop().toLowerCase();
+  if (type.startsWith('image/')) return 'image';
+  if (type.startsWith('video/') || type.startsWith('audio/')) return 'media';
+  if (['doc', 'docx', 'pdf', 'txt', 'rtf', 'odt', 'xls', 'xlsx', 'ppt', 'pptx', 'csv'].includes(ext)) return 'document';
+  if (['js', 'ts', 'py', 'java', 'c', 'cpp', 'html', 'css', 'json', 'xml', 'yml', 'yaml', 'sh', 'sql'].includes(ext)) return 'code';
+  if (['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz'].includes(ext)) return 'archive';
+  return 'other';
+}
 
 async function load() {
   const params = new URLSearchParams({
@@ -26,19 +71,31 @@ async function load() {
     if (!res.ok) throw new Error(data.error || 'Request failed');
   } catch (err) {
     rowsEl.innerHTML = '';
+    gridContainer.innerHTML = '';
     emptyEl.hidden = false;
-    emptyEl.innerHTML = `<div class="icon">⚠️</div><p>Could not load files: ${escapeHtml(err.message)}</p>`;
+    emptyMessage.textContent = `Could not load files: ${err.message}`;
     pagerEl.hidden = true;
     return;
   }
 
-  state.pages = data.pages;
-  renderRows(data.files);
+  let filtered = data.files;
+  if (state.category !== 'all') {
+    filtered = filtered.filter((f) => getCategory(f.name, f.contentType) === state.category);
+  }
 
-  const hasResults = data.files.length > 0;
+  state.files = filtered;
+  state.pages = data.pages;
+  render();
+
+  const hasResults = filtered.length > 0;
   emptyEl.hidden = hasResults;
-  if (!hasResults && state.search) {
-    emptyEl.innerHTML = `<div class="icon">🔍</div><p>No files match “${escapeHtml(state.search)}”.</p>`;
+  tableContainer.hidden = !hasResults || state.view !== 'table';
+  gridContainer.hidden = !hasResults || state.view !== 'grid';
+
+  if (!hasResults && (state.search || state.category !== 'all')) {
+    emptyMessage.textContent = `No files match your current filters.`;
+  } else if (!hasResults) {
+    emptyMessage.textContent = `No files uploaded yet.`;
   }
 
   pagerEl.hidden = data.pages <= 1;
@@ -49,59 +106,235 @@ async function load() {
   loadStats();
 }
 
-function renderRows(files) {
-  rowsEl.innerHTML = files.map((f) => `
-    <tr data-id="${f.id}">
-      <td>
-        <div class="fname">
-          <span class="file-icon">${fileIcon(f.name, f.contentType)}</span>
-          <span class="label" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
-        </div>
-      </td>
-      <td><span class="type-chip" title="${escapeHtml(f.contentType)}">${escapeHtml(shortType(f.name, f.contentType))}</span></td>
-      <td class="nowrap">${formatBytes(f.size)}</td>
-      <td class="nowrap">${formatDate(f.uploadedAt)}</td>
-      <td class="row-actions">
-        <a class="btn small primary" href="${f.downloadUrl}" download>Download</a>
-        <a class="btn small" href="${f.inlineUrl}" target="_blank" rel="noopener">Open</a>
-        <button class="btn small danger" data-delete="${f.id}" data-name="${escapeHtml(f.name)}">Delete</button>
-      </td>
-    </tr>`).join('');
+function render() {
+  const newIds = new Set(getNewFileIds());
+  updateBatchBar();
+
+  if (state.view === 'table') {
+    rowsEl.innerHTML = state.files.map((f) => {
+      const isNew = newIds.has(f.id);
+      const isChecked = state.selectedIds.has(f.id);
+      return `
+        <tr data-id="${f.id}" class="${isNew ? 'new-file-highlight' : ''}">
+          <td><input type="checkbox" class="file-cb" data-cb-id="${f.id}" ${isChecked ? 'checked' : ''}></td>
+          <td>
+            <div class="fname">
+              <span class="file-icon">${fileIcon(f.name, f.contentType)}</span>
+              <span class="label" data-preview="${f.id}" title="Click to view details">${escapeHtml(f.name)}</span>
+              ${isNew ? '<span class="badge-new">NEW</span>' : ''}
+            </div>
+          </td>
+          <td><span class="type-chip" title="${escapeHtml(f.contentType)}">${escapeHtml(shortType(f.name, f.contentType))}</span></td>
+          <td class="nowrap">${formatBytes(f.size)}</td>
+          <td class="nowrap">${formatDate(f.uploadedAt)}</td>
+          <td class="row-actions">
+            <button class="btn small" data-preview="${f.id}">View</button>
+            <a class="btn small primary" href="${f.downloadUrl}" download>Download</a>
+            <button class="btn small danger" data-delete="${f.id}" data-name="${escapeHtml(f.name)}">Delete</button>
+          </td>
+        </tr>`;
+    }).join('');
+  } else {
+    gridContainer.innerHTML = state.files.map((f) => {
+      const isNew = newIds.has(f.id);
+      const isChecked = state.selectedIds.has(f.id);
+      return `
+        <div class="card-item ${isNew ? 'new-file-highlight' : ''}" data-id="${f.id}">
+          <div class="card-head">
+            <div class="icon-box">${fileIcon(f.name, f.contentType)}</div>
+            <input type="checkbox" class="file-cb" data-cb-id="${f.id}" ${isChecked ? 'checked' : ''}>
+          </div>
+          <div class="card-title" data-preview="${f.id}" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</div>
+          ${isNew ? '<div style="margin-bottom:8px;"><span class="badge-new">NEW FILE</span></div>' : ''}
+          <div class="card-meta">
+            <span>${formatBytes(f.size)}</span>
+            <span class="type-chip">${escapeHtml(shortType(f.name, f.contentType))}</span>
+          </div>
+          <div class="card-actions">
+            <button class="btn small" data-preview="${f.id}">View</button>
+            <a class="btn small primary" href="${f.downloadUrl}" download>Download</a>
+            <button class="btn small danger" data-delete="${f.id}" data-name="${escapeHtml(f.name)}">Delete</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+}
+
+function updateBatchBar() {
+  const count = state.selectedIds.size;
+  batchBar.hidden = count === 0;
+  batchInfo.textContent = `${count} file${count === 1 ? '' : 's'} selected`;
+  if (selectAllCb) {
+    selectAllCb.checked = state.files.length > 0 && state.files.every((f) => state.selectedIds.has(f.id));
+  }
 }
 
 async function loadStats() {
   try {
     const res = await fetch('/api/files/stats');
     const { count, bytes } = await res.json();
-    statsEl.textContent = count
-      ? `${count} file${count === 1 ? '' : 's'} · ${formatBytes(bytes)} stored`
-      : '';
-  } catch { /* the stats line is decorative — stay quiet */ }
+    statsEl.textContent = count ? `${count} total file${count === 1 ? '' : 's'} · ${formatBytes(bytes)}` : '';
+  } catch {}
 }
 
-/* --------------------------------------------------------------- controls */
+/* ------------------------------------------------ Modal Preview & Details */
 
-rowsEl.addEventListener('click', async (e) => {
-  const btn = e.target.closest('[data-delete]');
-  if (!btn) return;
+function openPreview(file) {
+  state.currentFile = file;
+  modalFilename.textContent = file.name;
+  detailId.textContent = file.id;
+  detailType.textContent = file.contentType || 'application/octet-stream';
+  detailSize.textContent = `${formatBytes(file.size)} (${file.size.toLocaleString()} bytes)`;
+  detailDate.textContent = formatDate(file.uploadedAt);
+  modalDownload.href = file.downloadUrl;
 
-  const { delete: id, name } = btn.dataset;
-  if (!confirm(`Delete "${name}"? This removes it from the database permanently.`)) return;
+  previewBox.innerHTML = '';
+  const type = file.contentType || '';
+  if (type.startsWith('image/')) {
+    previewBox.innerHTML = `<img src="${file.inlineUrl}" alt="${escapeHtml(file.name)}">`;
+  } else if (type.startsWith('video/')) {
+    previewBox.innerHTML = `<video src="${file.inlineUrl}" controls autoplay muted></video>`;
+  } else if (type.startsWith('audio/')) {
+    previewBox.innerHTML = `<audio src="${file.inlineUrl}" controls autoplay></audio>`;
+  } else if (type === 'application/pdf') {
+    previewBox.innerHTML = `<iframe src="${file.inlineUrl}"></iframe>`;
+  } else {
+    previewBox.innerHTML = `<div class="empty small"><div class="icon">${fileIcon(file.name, type)}</div><p>No inline preview for this file type.</p></div>`;
+  }
 
-  btn.disabled = true;
+  previewModal.classList.add('open');
+}
+
+modalCloseBtn.addEventListener('click', () => previewModal.classList.remove('open'));
+previewModal.addEventListener('click', (e) => {
+  if (e.target === previewModal) previewModal.classList.remove('open');
+});
+
+modalCopyLink.addEventListener('click', () => {
+  if (!state.currentFile) return;
+  const fullUrl = new URL(state.currentFile.downloadUrl, window.location.origin).href;
+  copyToClipboard(fullUrl);
+});
+
+modalDelete.addEventListener('click', async () => {
+  if (!state.currentFile) return;
+  if (!confirm(`Delete "${state.currentFile.name}" permanently?`)) return;
+  await deleteFile(state.currentFile.id, state.currentFile.name);
+  previewModal.classList.remove('open');
+});
+
+/* ------------------------------------------------ Actions & Event Handlers */
+
+async function deleteFile(id, name) {
   try {
     const res = await fetch(`/api/files/${id}`, { method: 'DELETE' });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error || 'Delete failed');
     toast(`Deleted "${name}".`);
+    state.selectedIds.delete(id);
     refreshStorage();
-    // Stepping back avoids landing on a page that no longer exists.
-    if (rowsEl.children.length === 1 && state.page > 1) state.page -= 1;
+    if (state.files.length === 1 && state.page > 1) state.page -= 1;
     load();
   } catch (err) {
-    btn.disabled = false;
     toast(err.message);
   }
+}
+
+document.addEventListener('click', async (e) => {
+  const previewBtn = e.target.closest('[data-preview]');
+  if (previewBtn) {
+    const id = previewBtn.dataset.preview;
+    const file = state.files.find((f) => f.id === id);
+    if (file) openPreview(file);
+    return;
+  }
+
+  const deleteBtn = e.target.closest('[data-delete]');
+  if (deleteBtn) {
+    const { delete: id, name } = deleteBtn.dataset;
+    if (confirm(`Delete "${name}"? This removes it permanently.`)) {
+      await deleteFile(id, name);
+    }
+    return;
+  }
+
+  const cb = e.target.closest('.file-cb');
+  if (cb) {
+    const id = cb.dataset.cbId;
+    if (cb.checked) state.selectedIds.add(id);
+    else state.selectedIds.delete(id);
+    updateBatchBar();
+  }
+});
+
+selectAllCb?.addEventListener('change', () => {
+  if (selectAllCb.checked) {
+    state.files.forEach((f) => state.selectedIds.add(f.id));
+  } else {
+    state.files.forEach((f) => state.selectedIds.delete(f.id));
+  }
+  render();
+});
+
+batchDownloadBtn?.addEventListener('click', () => {
+  state.files
+    .filter((f) => state.selectedIds.has(f.id))
+    .forEach((f) => {
+      const a = document.createElement('a');
+      a.href = f.downloadUrl;
+      a.download = f.name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    });
+  toast(`Started downloading ${state.selectedIds.size} files.`);
+});
+
+batchDeleteBtn?.addEventListener('click', async () => {
+  const count = state.selectedIds.size;
+  if (!confirm(`Permanently delete ${count} selected files?`)) return;
+
+  const ids = Array.from(state.selectedIds);
+  let deleted = 0;
+  for (const id of ids) {
+    try {
+      const res = await fetch(`/api/files/${id}`, { method: 'DELETE' });
+      if (res.ok) deleted += 1;
+    } catch {}
+  }
+  state.selectedIds.clear();
+  toast(`Deleted ${deleted} of ${count} files.`);
+  refreshStorage();
+  load();
+});
+
+/* ------------------------------------------------ Toolbar Filters */
+
+viewTableBtn.addEventListener('click', () => {
+  state.view = 'table';
+  viewTableBtn.classList.add('active');
+  viewGridBtn.classList.remove('active');
+  tableContainer.hidden = false;
+  gridContainer.hidden = true;
+  render();
+});
+
+viewGridBtn.addEventListener('click', () => {
+  state.view = 'grid';
+  viewGridBtn.classList.add('active');
+  viewTableBtn.classList.remove('active');
+  tableContainer.hidden = true;
+  gridContainer.hidden = false;
+  render();
+});
+
+document.querySelectorAll('.filter-chips .chip').forEach((chip) => {
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('.filter-chips .chip').forEach((c) => c.classList.remove('active'));
+    chip.classList.add('active');
+    state.category = chip.dataset.category;
+    render();
+  });
 });
 
 let searchTimer;

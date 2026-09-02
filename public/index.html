@@ -11,6 +11,9 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand"><span class="dot"></span> File Vault</div>
+      <div class="session-timer" id="session-timer" title="Active session duration in this tab">
+        <span class="timer-pulse"></span> ⏱️ <span id="session-timer-text">00:00:00</span>
+      </div>
       <div class="storage-meter" id="storage-meter" hidden>
         <div class="storage-bar" id="storage-bar" role="progressbar"
              aria-valuemin="0" aria-valuemax="100" aria-label="Storage used">
@@ -29,7 +32,7 @@
 
   <main>
     <h1>Upload files</h1>
-    <p class="subtitle">Any file type. Stored in MongoDB via GridFS, so size is not capped at 16 MB.</p>
+    <p class="subtitle">Any file type. Stored in MongoDB via GridFS chunk streaming, so file size is unlimited.</p>
 
     <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose files to upload">
       <div class="icon">📤</div>

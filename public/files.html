@@ -11,6 +11,9 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand"><span class="dot"></span> File Vault</div>
+      <div class="session-timer" id="session-timer" title="Active session duration in this tab">
+        <span class="timer-pulse"></span> ⏱️ <span id="session-timer-text">00:00:00</span>
+      </div>
       <div class="storage-meter" id="storage-meter" hidden>
         <div class="storage-bar" id="storage-bar" role="progressbar"
              aria-valuemin="0" aria-valuemax="100" aria-label="Storage used">
@@ -28,11 +31,15 @@
   </header>
 
   <main>
-    <h1>Library</h1>
-    <p class="subtitle">Every file stored in the database. Click download to pull the original back out.</p>
+    <h1>File Library</h1>
+    <p class="subtitle">Search, preview, manage, and download all files stored in MongoDB.</p>
 
+    <!-- Toolbar -->
     <div class="toolbar">
-      <input type="search" id="search" placeholder="Search by file name…" autocomplete="off">
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input type="search" id="search" placeholder="Search by file name…" autocomplete="off">
+      </div>
       <select id="sort">
         <option value="date:desc">Newest first</option>
         <option value="date:asc">Oldest first</option>
@@ -41,35 +48,94 @@
         <option value="size:desc">Largest first</option>
         <option value="size:asc">Smallest first</option>
       </select>
+      <div class="view-toggle">
+        <button class="view-btn active" id="view-table" title="Table View">☰ List</button>
+        <button class="view-btn" id="view-grid" title="Grid View">☖ Cards</button>
+      </div>
       <span class="stats" id="stats"></span>
     </div>
 
-    <div class="card table-wrap">
+    <!-- Filter Chips -->
+    <div class="filter-chips">
+      <button class="chip active" data-category="all">All Files</button>
+      <button class="chip" data-category="image">🖼️ Images</button>
+      <button class="chip" data-category="document">📄 Documents</button>
+      <button class="chip" data-category="media">🎬 Media</button>
+      <button class="chip" data-category="code">📜 Code</button>
+      <button class="chip" data-category="archive">🗜️ Archives</button>
+    </div>
+
+    <!-- Batch Selection Bar -->
+    <div class="batch-bar" id="batch-bar" hidden>
+      <div class="batch-info" id="batch-info">0 files selected</div>
+      <div class="batch-actions">
+        <button class="btn small" id="batch-download">Download Selected</button>
+        <button class="btn small danger" id="batch-delete">Delete Selected</button>
+      </div>
+    </div>
+
+    <!-- Table Container -->
+    <div class="card table-wrap" id="table-container">
       <table>
         <thead>
           <tr>
+            <th style="width: 40px;"><input type="checkbox" id="select-all" aria-label="Select all files"></th>
             <th>Name</th>
             <th>Type</th>
             <th>Size</th>
             <th>Uploaded</th>
-            <th></th>
+            <th style="text-align: right;">Actions</th>
           </tr>
         </thead>
         <tbody id="rows"></tbody>
       </table>
-      <div class="empty" id="empty" hidden>
-        <div class="icon">🗂️</div>
-        <p>No files yet.</p>
-        <a class="btn primary" href="/">Upload your first file</a>
-      </div>
     </div>
 
+    <!-- Grid Container -->
+    <div class="file-grid" id="grid-container" hidden></div>
+
+    <!-- Empty State -->
+    <div class="card empty" id="empty" hidden>
+      <div class="icon">🗂️</div>
+      <p id="empty-message">No files yet.</p>
+      <a class="btn primary" href="/">Upload a file</a>
+    </div>
+
+    <!-- Pagination -->
     <div class="pager" id="pager" hidden>
       <button class="btn small" id="prev">← Previous</button>
       <span id="page-label"></span>
       <button class="btn small" id="next">Next →</button>
     </div>
   </main>
+
+  <!-- Details / Preview Modal -->
+  <div class="modal-overlay" id="preview-modal">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modal-filename">File Details</h3>
+        <button class="modal-close" id="modal-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="preview-box" id="preview-box"></div>
+        <div class="detail-grid">
+          <span class="detail-label">File ID:</span>
+          <span class="detail-value" id="detail-id"></span>
+          <span class="detail-label">Content Type:</span>
+          <span class="detail-value" id="detail-type"></span>
+          <span class="detail-label">File Size:</span>
+          <span class="detail-value" id="detail-size"></span>
+          <span class="detail-label">Upload Date:</span>
+          <span class="detail-value" id="detail-date"></span>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" id="modal-copy-link">📋 Copy Link</button>
+        <a class="btn primary" id="modal-download" href="#" download>⬇️ Download</a>
+        <button class="btn danger" id="modal-delete">🗑️ Delete</button>
+      </div>
+    </div>
+  </div>
 
   <div class="toast" id="toast"></div>
   <script src="/shared.js"></script>
