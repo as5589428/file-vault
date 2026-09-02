@@ -56,6 +56,9 @@ function getCategory(name = '', type = '') {
 }
 
 async function load() {
+  rowsEl.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:32px;"><div class="jet-banner"><span class="fighter-jet">✈️</span> <span class="jet-trail">Retrieving files from database...</span></div></td></tr>`;
+  gridContainer.innerHTML = `<div class="jet-banner" style="grid-column: 1 / -1;"><span class="fighter-jet">✈️</span> <span class="jet-trail">Retrieving files from database...</span></div>`;
+
   const params = new URLSearchParams({
     page: state.page,
     limit: state.limit,

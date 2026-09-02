@@ -83,24 +83,28 @@ function render() {
   actionsEl.hidden = queue.length === 0;
   const pending = queue.filter((i) => i.status === 'pending' || i.status === 'error').length;
   uploadBtn.disabled = uploading || pending === 0;
-  uploadBtn.textContent = uploading
-    ? 'Uploading…'
+  uploadBtn.innerHTML = uploading
+    ? '<span class="fighter-jet">✈️</span> Uploading…'
     : pending > 1 ? `Upload ${pending} files` : 'Upload';
   clearBtn.disabled = uploading;
   libraryLink.hidden = !queue.some((i) => i.status === 'done');
 
-  queueEl.innerHTML = queue.map((item) => {
+  const jetBannerHtml = uploading
+    ? `<div class="jet-banner"><span class="fighter-jet">✈️</span> <span class="jet-trail">Speed-uploading chunks into MongoDB GridFS...</span></div>`
+    : '';
+
+  queueEl.innerHTML = jetBannerHtml + queue.map((item) => {
     const { text, cls } = statusLine(item);
+    const icon = item.status === 'uploading' ? '<span class="fighter-jet">✈️</span>' : fileIcon(item.file.name, item.file.type);
     return `
       <div class="queue-item ${item.status}">
-        <span class="file-icon">${fileIcon(item.file.name, item.file.type)}</span>
+        <span class="file-icon">${icon}</span>
         <div class="info">
           <div class="name" title="${escapeHtml(item.file.name)}">${escapeHtml(item.file.name)}</div>
           <div class="meta ${cls}">${escapeHtml(text)}</div>
           <div class="bar"><div style="width:${item.progress}%"></div></div>
         </div>
-        <button class="btn small danger" data-remove="${item.id}"
-          ${item.status === 'uploading' ? '' : ''}>
+        <button class="btn small danger" data-remove="${item.id}">
           ${item.status === 'uploading' ? 'Cancel' : 'Remove'}
         </button>
       </div>`;

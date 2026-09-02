@@ -181,6 +181,70 @@ h1 {
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
+/* ----------------------------------------------------------------- Fighter Jet Loader */
+
+.fighter-jet {
+  display: inline-block;
+  font-size: 26px;
+  animation: jet-fly 1.2s infinite ease-in-out;
+  transform: rotate(-25deg);
+  filter: drop-shadow(-4px 4px 10px rgba(59, 130, 246, 0.6));
+}
+
+@keyframes jet-fly {
+  0% { transform: translateY(0) rotate(-25deg) scale(1); }
+  50% { transform: translateY(-6px) rotate(-18deg) scale(1.15); }
+  100% { transform: translateY(0) rotate(-25deg) scale(1); }
+}
+
+.jet-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 16px 24px;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.2), rgba(124, 58, 237, 0.2));
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 650;
+  margin-top: 20px;
+  box-shadow: 0 4px 20px var(--accent-glow);
+  animation: jet-pulse 1.5s infinite alternate ease-in-out;
+}
+
+@keyframes jet-pulse {
+  0% { border-color: var(--accent); box-shadow: 0 0 15px rgba(59, 130, 246, 0.3); }
+  100% { border-color: #a855f7; box-shadow: 0 0 25px rgba(168, 85, 247, 0.6); }
+}
+
+.jet-trail {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.jet-trail::before {
+  content: '';
+  position: absolute;
+  right: 100%;
+  width: 35px;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--accent));
+  border-radius: 999px;
+  animation: trail-glow 0.8s infinite alternate;
+}
+
+@keyframes trail-glow {
+  0% { opacity: 0.4; width: 20px; }
+  100% { opacity: 1; width: 45px; }
+}
+
+.queue-item.uploading .file-icon {
+  animation: jet-spin-bounce 1s infinite ease-in-out;
+}
+
 /* ----------------------------------------------------------------- Buttons */
 
 .btn {
