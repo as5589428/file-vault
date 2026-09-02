@@ -1,0 +1,97 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import { config, redactedUri } from './src/config.js';
+import { connect, close } from './src/db.js';
+import { filesRouter } from './src/routes/files.js';
+import { padsRouter } from './src/routes/pads.js';
+import { storageRouter } from './src/routes/storage.js';
+import { attachRealtime, closeRealtime } from './src/realtime.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+const app = express();
+app.disable('x-powered-by');
+
+// The pads router brings its own JSON parser because a pad body can be
+// megabytes; mounting it first keeps it clear of the 100 KB default below.
+app.use('/api/pads', padsRouter);
+
+app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
+
+app.get('/api/config', (_req, res) => {
+  res.json({
+    maxFileSizeMb: config.maxFileSizeMb,
+    maxFilesPerRequest: config.maxFilesPerRequest,
+    maxPadLines: config.maxPadLines,
+    maxPadChars: config.maxPadChars,
+  });
+});
+
+app.use('/api/files', filesRouter);
+app.use('/api/storage', storageRouter);
+
+app.get('/files', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'files.html')));
+app.get('/text', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'text.html')));
+
+app.use((_req, res) => res.status(404).json({ error: 'Not found.' }));
+
+// Express 4 forwards rejected promises here only via the 4-arg signature.
+app.use((err, _req, res, _next) => {
+  console.error('[error]', err);
+  if (res.headersSent) return res.destroy();
+  res.status(500).json({ error: err.message || 'Internal server error.' });
+});
+
+const server = await start();
+
+async function start() {
+  try {
+    await connect();
+  } catch (err) {
+    console.error(`\n[fatal] Could not connect to MongoDB at ${redactedUri()}`);
+    console.error(`        ${err.message}`);
+    console.error('        Check MONGODB_URI in your .env file, then try again.\n');
+    process.exit(1);
+  }
+
+  const listener = app.listen(config.port, () => {
+    console.log(`\n  File Vault is running`);
+    console.log(`  Upload  ->  http://localhost:${config.port}/`);
+    console.log(`  Library ->  http://localhost:${config.port}/files`);
+    console.log(`  Shared  ->  http://localhost:${config.port}/text`);
+    console.log(`  Limit   ->  ${config.maxFileSizeMb} MB per file, ${config.maxFilesPerRequest} files per upload`);
+    console.log(`  Pads    ->  ${config.maxPadLines.toLocaleString()} lines max, live over /ws\n`);
+  });
+
+  // Shares the HTTP port, so realtime works anywhere the site is reachable.
+  attachRealtime(listener);
+
+  listener.on('error', async (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`\n[fatal] Port ${config.port} is already in use.`);
+      console.error('        Stop the other process, or set a different PORT in .env.\n');
+    } else {
+      console.error('\n[fatal]', err.message, '\n');
+    }
+    await close();
+    process.exit(1);
+  });
+
+  return listener;
+}
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, async () => {
+    // WebSocket clients hold the HTTP server open, so they are flushed and
+    // dropped first — otherwise server.close() would never call back.
+    await closeRealtime();
+    // Don't let a stuck connection strand the process.
+    setTimeout(() => process.exit(0), 5000).unref();
+    server.close(async () => {
+      await close();
+      process.exit(0);
+    });
+  });
+}

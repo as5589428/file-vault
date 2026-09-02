@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Library · File Vault</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📁</text></svg>">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><span class="dot"></span> File Vault</div>
+      <div class="storage-meter" id="storage-meter" hidden>
+        <div class="storage-bar" id="storage-bar" role="progressbar"
+             aria-valuemin="0" aria-valuemax="100" aria-label="Storage used">
+          <span class="seg other" id="storage-other"></span>
+          <span class="seg vault" id="storage-vault"></span>
+        </div>
+        <span class="storage-label" id="storage-label"></span>
+      </div>
+      <nav>
+        <a href="/">Upload</a>
+        <a href="/files" class="active">Library</a>
+        <a href="/text">Shared text</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <h1>Library</h1>
+    <p class="subtitle">Every file stored in the database. Click download to pull the original back out.</p>
+
+    <div class="toolbar">
+      <input type="search" id="search" placeholder="Search by file name…" autocomplete="off">
+      <select id="sort">
+        <option value="date:desc">Newest first</option>
+        <option value="date:asc">Oldest first</option>
+        <option value="name:asc">Name A–Z</option>
+        <option value="name:desc">Name Z–A</option>
+        <option value="size:desc">Largest first</option>
+        <option value="size:asc">Smallest first</option>
+      </select>
+      <span class="stats" id="stats"></span>
+    </div>
+
+    <div class="card table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Type</th>
+            <th>Size</th>
+            <th>Uploaded</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty" id="empty" hidden>
+        <div class="icon">🗂️</div>
+        <p>No files yet.</p>
+        <a class="btn primary" href="/">Upload your first file</a>
+      </div>
+    </div>
+
+    <div class="pager" id="pager" hidden>
+      <button class="btn small" id="prev">← Previous</button>
+      <span id="page-label"></span>
+      <button class="btn small" id="next">Next →</button>
+    </div>
+  </main>
+
+  <div class="toast" id="toast"></div>
+  <script src="/shared.js"></script>
+  <script src="/files.js"></script>
+</body>
+</html>

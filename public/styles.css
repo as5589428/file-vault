@@ -1,0 +1,553 @@
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-alt: #f2f4f7;
+  --border: #dfe3e8;
+  --text: #1a1d21;
+  --muted: #6b7280;
+  --accent: #2563eb;
+  --accent-soft: #eff4ff;
+  --danger: #dc2626;
+  --success: #15803d;
+  --radius: 10px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1115;
+    --surface: #171a21;
+    --surface-alt: #1e222b;
+    --border: #2b303b;
+    --text: #e6e8ec;
+    --muted: #9aa3b2;
+    --accent: #6395f8;
+    --accent-soft: #1a2338;
+    --danger: #f87171;
+    --success: #4ade80;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  }
+}
+
+* { box-sizing: border-box; }
+
+/* Author `display` declarations outrank the user-agent [hidden] rule, which
+   silently defeats the hidden attribute on any flex container (.actions,
+   .storage-meter, .storage-bar). Restore it once, globally. */
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--accent); }
+
+/* ------------------------------------------------------------------ shell */
+
+header.topbar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.topbar-inner {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.brand {
+  font-weight: 650;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.brand span.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+nav { display: flex; gap: 6px; margin-left: auto; }
+
+nav a {
+  padding: 6px 13px;
+  border-radius: 7px;
+  text-decoration: none;
+  color: var(--muted);
+  font-weight: 520;
+  font-size: 14px;
+}
+
+nav a:hover { background: var(--surface-alt); color: var(--text); }
+nav a.active { background: var(--accent-soft); color: var(--accent); }
+
+main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 30px 24px 72px;
+}
+
+h1 {
+  font-size: 24px;
+  letter-spacing: -0.02em;
+  margin: 0 0 6px;
+}
+
+.subtitle { color: var(--muted); margin: 0 0 26px; font-size: 14px; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+/* ----------------------------------------------------------------- upload */
+
+.dropzone {
+  border: 2px dashed var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  padding: 52px 24px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+
+.dropzone:hover { border-color: var(--accent); }
+
+.dropzone.dragging {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.dropzone .icon { font-size: 34px; line-height: 1; }
+.dropzone .title { font-weight: 600; margin-top: 12px; font-size: 16px; }
+.dropzone .hint { color: var(--muted); font-size: 13px; margin-top: 5px; }
+
+.queue { margin-top: 22px; display: flex; flex-direction: column; gap: 10px; }
+
+.queue-item {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 12px 15px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.queue-item .file-icon { font-size: 20px; flex-shrink: 0; }
+.queue-item .info { flex: 1; min-width: 0; }
+
+.queue-item .name {
+  font-weight: 540;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.queue-item .meta { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.queue-item .meta.error { color: var(--danger); }
+.queue-item .meta.done { color: var(--success); }
+
+.bar {
+  height: 4px;
+  background: var(--surface-alt);
+  border-radius: 99px;
+  overflow: hidden;
+  margin-top: 7px;
+}
+
+.bar > div {
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  border-radius: 99px;
+  transition: width .18s ease;
+}
+
+.queue-item.done .bar > div { background: var(--success); }
+.queue-item.error .bar > div { background: var(--danger); }
+
+/* ---------------------------------------------------------------- buttons */
+
+.btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 8px 15px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 530;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn:hover:not(:disabled) { background: var(--surface-alt); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.btn.primary:hover:not(:disabled) { filter: brightness(1.08); }
+.btn.small { padding: 5px 11px; font-size: 13px; }
+.btn.danger:hover:not(:disabled) { color: var(--danger); border-color: var(--danger); }
+
+.actions { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+
+/* ---------------------------------------------------------------- library */
+
+.toolbar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+input[type="search"], select {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+input[type="search"] { flex: 1; min-width: 200px; }
+input[type="search"]:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+.stats { color: var(--muted); font-size: 13px; margin-left: auto; white-space: nowrap; }
+
+.table-wrap { overflow-x: auto; }
+
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+
+th {
+  text-align: left;
+  padding: 11px 15px;
+  color: var(--muted);
+  font-weight: 560;
+  font-size: 12.5px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+td {
+  padding: 12px 15px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--surface-alt); }
+
+.fname { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.fname .file-icon { font-size: 18px; flex-shrink: 0; }
+
+.fname .label {
+  font-weight: 530;
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.type-chip {
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  padding: 2px 8px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+
+td.nowrap { white-space: nowrap; color: var(--muted); }
+td.row-actions { text-align: right; white-space: nowrap; }
+td.row-actions .btn { margin-left: 6px; }
+
+.empty { padding: 56px 24px; text-align: center; color: var(--muted); }
+.empty .icon { font-size: 32px; }
+.empty p { margin: 12px 0 18px; }
+
+.pager {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 20px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.toast {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--text);
+  color: var(--bg);
+  padding: 10px 18px;
+  border-radius: 8px;
+  font-size: 14px;
+  box-shadow: var(--shadow);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s;
+}
+
+.toast.show { opacity: 1; }
+
+/* -------------------------------------------------------------- shared pads */
+
+main.wide { max-width: 1240px; }
+
+.pad-layout {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.pad-list { padding: 14px; position: sticky; top: 18px; }
+
+.pad-list-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.pad-list input[type="search"] { width: 100%; min-width: 0; margin-bottom: 10px; }
+
+.pad-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pad-item {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  color: var(--text);
+  font: inherit;
+  display: block;
+}
+
+.pad-item:hover { background: var(--surface-alt); }
+.pad-item.active { background: var(--accent-soft); border-color: var(--accent); }
+
+.pad-item-title {
+  display: block;
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pad-item-meta { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+.pad-main, .pad-placeholder { padding: 14px; min-width: 0; }
+
+.pad-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.pad-title {
+  flex: 1;
+  min-width: 180px;
+  font-size: 16px;
+  font-weight: 600;
+  padding: 7px 10px;
+  color: var(--text);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: inherit;
+}
+
+.pad-title:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.pad-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.pad-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  margin-bottom: 10px;
+}
+
+.pill {
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--muted);
+}
+
+.pill.live { color: var(--success); border-color: color-mix(in srgb, var(--success) 40%, transparent); }
+.pill.warn { color: #b45309; border-color: color-mix(in srgb, #b45309 40%, transparent); }
+.pill.off { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+
+.muted-text { color: var(--muted); }
+.counter { color: var(--muted); margin-left: auto; white-space: nowrap; }
+.counter.warn { color: #b45309; font-weight: 600; }
+.counter.over { color: var(--danger); font-weight: 600; }
+
+.editor-wrap {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface-alt);
+  font: 13px/1.5 ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.gutter {
+  margin: 0;
+  padding: 12px 8px 12px 12px;
+  text-align: right;
+  color: var(--muted);
+  background: var(--surface-alt);
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+  user-select: none;
+  font: inherit;
+  /* Wide enough for a six-digit line number (100,000). */
+  min-width: 68px;
+  /* Must not scroll on its own — it is driven by the textarea's scrollTop. */
+  max-height: 62vh;
+}
+
+#editor {
+  flex: 1;
+  min-width: 0;
+  height: 62vh;
+  padding: 12px;
+  border: 0;
+  resize: vertical;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  tab-size: 2;
+  white-space: pre;
+  overflow: auto;
+}
+
+#editor:focus { outline: none; }
+.empty.small { padding: 18px 6px; }
+
+@media (max-width: 860px) {
+  .pad-layout { grid-template-columns: minmax(0, 1fr); }
+  .pad-list { position: static; }
+  .pad-list ul { max-height: 34vh; }
+}
+
+/* ------------------------------------------------------------ storage meter */
+
+/* Brand and nav each take an equal share of the leftover width, which
+   leaves the meter exactly centred in the bar — no absolute positioning that
+   could overlap them, and it still wraps cleanly on a narrow screen. */
+/* No min-width:0 here — the automatic minimum size is what stops the brand
+   shrinking below "File Vault" and overlapping the meter. The meter absorbs
+   the squeeze instead (it sets min-width:0, and the bar has its own floor). */
+.topbar-inner .brand { flex: 1 1 auto; white-space: nowrap; }
+.topbar-inner nav { flex: 1 1 0; justify-content: flex-end; margin-left: 0; }
+/* Without this the equal-share columns can squeeze a link onto two lines. */
+.topbar-inner nav a { white-space: nowrap; }
+
+.storage-meter {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: default;
+}
+
+.storage-bar {
+  display: flex;
+  /* A definite width, not min(240px, 100%): the meter is shrink-to-fit, so a
+     percentage here would resolve against an indefinite parent and collapse
+     the track to zero — taking the percentage-width segments with it. */
+  width: 240px;
+  flex: 0 1 240px;
+  min-width: 72px;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+.storage-bar .seg {
+  display: block;
+  height: 100%;
+  transition: width 0.4s ease;
+}
+
+/* Everything else sharing the disk — present for honesty, visually recessive. */
+.storage-bar .seg.other { background: var(--muted); opacity: 0.3; }
+.storage-bar .seg.vault { background: var(--accent); }
+/* A vault far below 1% would round away to nothing; keep a visible sliver. */
+.storage-bar .seg.vault.hairline { min-width: 2px; }
+
+.storage-label {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.storage-label.tight { color: var(--danger); font-weight: 600; }
+
+@media (max-width: 700px) {
+  .storage-meter { order: 3; flex-basis: 100%; justify-content: flex-start; }
+}

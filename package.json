@@ -1,0 +1,22 @@
+{
+  "name": "file-vault",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Upload files of any type to MongoDB (GridFS) and download them back.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "busboy": "^1.6.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mongodb": "^7.5.0",
+    "ws": "^8.21.3"
+  }
+}

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Upload · File Vault</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📁</text></svg>">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><span class="dot"></span> File Vault</div>
+      <div class="storage-meter" id="storage-meter" hidden>
+        <div class="storage-bar" id="storage-bar" role="progressbar"
+             aria-valuemin="0" aria-valuemax="100" aria-label="Storage used">
+          <span class="seg other" id="storage-other"></span>
+          <span class="seg vault" id="storage-vault"></span>
+        </div>
+        <span class="storage-label" id="storage-label"></span>
+      </div>
+      <nav>
+        <a href="/" class="active">Upload</a>
+        <a href="/files">Library</a>
+        <a href="/text">Shared text</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <h1>Upload files</h1>
+    <p class="subtitle">Any file type. Stored in MongoDB via GridFS, so size is not capped at 16 MB.</p>
+
+    <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose files to upload">
+      <div class="icon">📤</div>
+      <div class="title">Drop files here, or click to browse</div>
+      <div class="hint" id="limit-hint">Documents, images, video, archives, executables — anything.</div>
+    </div>
+    <input type="file" id="picker" multiple hidden>
+
+    <div class="actions" id="actions" hidden>
+      <button class="btn primary" id="upload-btn">Upload all</button>
+      <button class="btn" id="clear-btn">Clear list</button>
+      <a class="btn" href="/files" id="library-link" hidden>View in library →</a>
+    </div>
+
+    <div class="queue" id="queue"></div>
+  </main>
+
+  <div class="toast" id="toast"></div>
+  <script src="/shared.js"></script>
+  <script src="/upload.js"></script>
+</body>
+</html>

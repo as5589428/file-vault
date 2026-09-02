@@ -151,5 +151,3 @@ public/                index.html (upload), files.html (library), text.html (pad
   download and delete, and can read and edit every pad. That matters more once
   the port is tunnelled: the link is the only thing standing between a stranger
   and your files. Put it behind auth before exposing it beyond localhost.
-#   f i l e - v a u l t  
- 
