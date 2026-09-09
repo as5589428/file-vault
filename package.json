@@ -11,7 +11,7 @@
     "build": "echo \"No build step required for static assets and Express server\""
   },
   "engines": {
-    "node": "20.x"
+    "node": "24.x"
   },
   "dependencies": {
     "busboy": "^1.6.0",
