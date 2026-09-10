@@ -6,27 +6,32 @@ import { connect, close } from './src/db.js';
 import { filesRouter } from './src/routes/files.js';
 import { padsRouter } from './src/routes/pads.js';
 import { storageRouter } from './src/routes/storage.js';
-import { attachRealtime, closeRealtime } from './src/realtime.js';
-
+import { attachRealtime, closeRealtime, getOnlineCount } from './src/realtime.js';
+ 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
+ 
 const app = express();
 app.disable('x-powered-by');
-
+ 
 // The pads router brings its own JSON parser because a pad body can be
 // megabytes; mounting it first keeps it clear of the 100 KB default below.
 app.use('/api/pads', padsRouter);
-
+ 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
-
+ 
 app.get('/api/config', (_req, res) => {
   res.json({
     maxFileSizeMb: config.maxFileSizeMb,
     maxFilesPerRequest: config.maxFilesPerRequest,
     maxPadLines: config.maxPadLines,
     maxPadChars: config.maxPadChars,
+    online: getOnlineCount(),
   });
+});
+
+app.get('/api/stats/online', (_req, res) => {
+  res.json({ online: getOnlineCount() });
 });
 
 app.use('/api/files', filesRouter);

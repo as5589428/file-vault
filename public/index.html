@@ -3,14 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Upload · File Vault</title>
+  <title>Upload Files · File Vault</title>
   <link rel="stylesheet" href="/styles.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📁</text></svg>">
+  <link rel="icon" href="/logo.png">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand"><span class="dot"></span> File Vault</div>
+      <a href="/" class="brand" title="File Vault">
+        <img src="/logo.png" alt="File Vault" class="brand-logo">
+      </a>
+      <div class="online-users-badge" id="online-users-badge" title="Active users connected to File Vault">
+        <span class="online-indicator-dot"></span>
+        <span class="online-count-val" id="online-users-count">1</span>
+        <span class="online-users-label" id="online-users-label">online</span>
+      </div>
       <div class="session-timer" id="session-timer" title="Active session duration in this tab">
         <span class="timer-pulse"></span> ⏱️ <span id="session-timer-text">00:00:00</span>
       </div>
@@ -26,6 +33,7 @@
         <a href="/" class="active">Upload</a>
         <a href="/files">Library</a>
         <a href="/text">Shared text</a>
+        <button class="theme-toggle-btn" id="theme-toggle" title="Toggle dark/light mode" aria-label="Toggle theme"></button>
       </nav>
     </div>
   </header>
@@ -37,7 +45,7 @@
     <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose files to upload">
       <div class="icon">📤</div>
       <div class="title">Drop files here, or click to browse</div>
-      <div class="hint" id="limit-hint">Documents, images, video, archives, executables — anything.</div>
+      <div class="hint" id="limit-hint">Documents, images, video, archives, source code, JSON — anything.</div>
     </div>
     <input type="file" id="picker" multiple hidden>
 

@@ -20,6 +20,8 @@ import { getPadsCollection } from './db.js';
 import {
   applyEdit,
   cleanTitle,
+  cleanColor,
+  getDeterministicColor,
   countLines,
   editRangeError,
   limitError,
@@ -45,6 +47,7 @@ function roomState(room) {
   return {
     _id: room.id,
     title: room.title,
+    color: room.color,
     text: room.text,
     version: room.version,
     lines: room.lines,
@@ -76,6 +79,7 @@ async function loadRoom(padIdStr) {
       id,
       key: padIdStr,
       title: doc.title,
+      color: doc.color || getDeterministicColor(padIdStr || doc.title || ''),
       text: doc.text || '',
       version: doc.version || 1,
       lines: countLines(doc.text || ''),
@@ -114,7 +118,13 @@ async function saveRoom(room) {
     room.saveTimer = null;
   }
 
-  const snapshot = { text: room.text, title: room.title, version: room.version, updatedAt: room.updatedAt };
+  const snapshot = {
+    text: room.text,
+    title: room.title,
+    color: room.color,
+    version: room.version,
+    updatedAt: room.updatedAt,
+  };
   try {
     await getPadsCollection().updateOne(
       { _id: room.id },
@@ -122,6 +132,7 @@ async function saveRoom(room) {
         $set: {
           text: snapshot.text,
           title: snapshot.title,
+          color: snapshot.color,
           version: snapshot.version,
           lines: countLines(snapshot.text),
           chars: snapshot.text.length,
@@ -186,7 +197,7 @@ function sendState(ws, room, reason) {
  * Apply an edit to a live room. Returns the outcome so both the WebSocket
  * handler and the REST route can report it in their own vocabulary.
  */
-function applyToRoom(room, { edit, text, title, baseVersion }) {
+function applyToRoom(room, { edit, text, title, color, baseVersion }) {
   if (baseVersion !== undefined && baseVersion !== room.version) {
     return { ok: false, kind: 'conflict' };
   }
@@ -206,18 +217,21 @@ function applyToRoom(room, { edit, text, title, baseVersion }) {
   }
 
   const nextTitle = title === undefined ? room.title : cleanTitle(title);
+  const nextColor = color === undefined ? room.color : (cleanColor(color) || room.color);
   const textChanged = nextText !== room.text;
   const titleChanged = nextTitle !== room.title;
-  if (!textChanged && !titleChanged) return { ok: true, changed: false };
+  const colorChanged = nextColor !== room.color;
+  if (!textChanged && !titleChanged && !colorChanged) return { ok: true, changed: false };
 
   room.text = nextText;
   room.title = nextTitle;
+  room.color = nextColor;
   room.lines = countLines(nextText);
   room.version += 1;
   room.updatedAt = new Date();
   scheduleSave(room);
 
-  return { ok: true, changed: true, textChanged, titleChanged };
+  return { ok: true, changed: true, textChanged, titleChanged, colorChanged };
 }
 
 /**
@@ -225,11 +239,11 @@ function applyToRoom(room, { edit, text, title, baseVersion }) {
  * instead of touching Mongo so that a pad held open in memory stays the
  * single source of truth.
  */
-export async function writePad(padIdStr, { text, title, baseVersion }) {
+export async function writePad(padIdStr, { text, title, color, baseVersion }) {
   const room = rooms.get(padIdStr) || (await loadRoom(padIdStr));
   if (!room) return { ok: false, kind: 'missing' };
 
-  const result = applyToRoom(room, { text, title, baseVersion });
+  const result = applyToRoom(room, { text, title, color, baseVersion });
   if (!result.ok) {
     return { ...result, pad: toPublicPad(roomState(room)) };
   }
@@ -340,15 +354,32 @@ function handleEdit(ws, msg) {
   }
 }
 
-function handleTitle(ws, msg) {
+function handleMeta(ws, msg) {
   const room = rooms.get(ws.padId);
   if (!room || msg.padId !== ws.padId) return;
 
-  const result = applyToRoom(room, { title: msg.title });
-  if (result.ok && result.titleChanged) {
+  const result = applyToRoom(room, { title: msg.title, color: msg.color });
+  if (result.ok && (result.titleChanged || result.colorChanged)) {
     broadcast(room, {
-      t: 'title', padId: room.key, title: room.title, version: room.version,
+      t: 'meta',
+      padId: room.key,
+      title: room.title,
+      color: room.color,
+      version: room.version,
     });
+  }
+}
+
+export function getOnlineCount() {
+  return wss ? wss.clients.size : 0;
+}
+
+export function broadcastGlobalPresence() {
+  if (!wss) return;
+  const count = wss.clients.size;
+  const payload = { t: 'presence_global', online: count };
+  for (const client of wss.clients) {
+    send(client, payload);
   }
 }
 
@@ -369,7 +400,9 @@ export function attachRealtime(httpServer) {
     send(ws, {
       t: 'hello',
       limits: { maxLines: config.maxPadLines, maxChars: config.maxPadChars },
+      online: wss.clients.size,
     });
+    broadcastGlobalPresence();
 
     ws.on('message', async (raw) => {
       let msg;
@@ -382,7 +415,7 @@ export function attachRealtime(httpServer) {
       try {
         if (msg.t === 'join') await handleJoin(ws, msg);
         else if (msg.t === 'edit') handleEdit(ws, msg);
-        else if (msg.t === 'title') handleTitle(ws, msg);
+        else if (msg.t === 'title' || msg.t === 'color' || msg.t === 'meta') handleMeta(ws, msg);
         else if (msg.t === 'ping') send(ws, { t: 'pong' });
       } catch (err) {
         console.error('[pads] socket error', err.message);
@@ -390,21 +423,30 @@ export function attachRealtime(httpServer) {
       }
     });
 
-    ws.on('close', () => leaveRoom(ws));
-    ws.on('error', () => leaveRoom(ws));
+    ws.on('close', () => {
+      leaveRoom(ws);
+      broadcastGlobalPresence();
+    });
+    ws.on('error', () => {
+      leaveRoom(ws);
+      broadcastGlobalPresence();
+    });
   });
 
   // Tunnels and sleeping laptops leave half-open sockets that never close;
   // without this they would keep inflating the viewer count.
   heartbeat = setInterval(() => {
+    let dropped = false;
     for (const ws of wss.clients) {
       if (!ws.isAlive) {
         ws.terminate();
+        dropped = true;
         continue;
       }
       ws.isAlive = false;
-      try { ws.ping(); } catch { /* terminated between iterations */ }
+      try { ws.ping(); } catch { dropped = true; }
     }
+    if (dropped) broadcastGlobalPresence();
   }, HEARTBEAT_MS);
   heartbeat.unref?.();
 

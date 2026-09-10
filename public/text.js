@@ -1,14 +1,12 @@
 /*
- * Shared text/code pads.
+ * Shared text/code pads with Smart Code & JSON Detection, Formatting, and Syntax Highlighting.
  *
  * Edits travel as single-range replacements ({start, removed, inserted})
  * tagged with the version they were built against. The server accepts an edit
  * only if that version is still current, so two people typing at once resolve
  * last-write-wins: the loser is resynced from the server copy and told so.
  *
- * Transport is a WebSocket on the page's own port. If it cannot be opened —
- * a proxy or tunnel that blocks upgrades — the page falls back to polling the
- * REST routes and keeps retrying the socket in the background.
+ * Transport is a WebSocket on the page's own port with REST polling fallback.
  */
 
 const listEl = document.getElementById('pad-items');
@@ -20,11 +18,49 @@ const placeholderEl = document.getElementById('pad-placeholder');
 const titleEl = document.getElementById('pad-title');
 const editorEl = document.getElementById('editor');
 const gutterEl = document.getElementById('gutter');
+const highlightEl = document.getElementById('editor-highlight');
+const highlightCodeEl = document.getElementById('highlight-code');
 const connPill = document.getElementById('conn-pill');
 const viewersEl = document.getElementById('viewers');
 const counterEl = document.getElementById('counter');
+const cursorPosEl = document.getElementById('cursor-pos');
 const savedAtEl = document.getElementById('saved-at');
 const downloadEl = document.getElementById('download-pad');
+const copyPadBtn = document.getElementById('copy-pad');
+const deletePadBtn = document.getElementById('delete-pad');
+const clearPadBtn = document.getElementById('clear-pad-btn');
+const fullscreenBtn = document.getElementById('fullscreen-btn');
+const wrapToggleBtn = document.getElementById('wrap-toggle-btn');
+const formatBtn = document.getElementById('format-btn');
+const minifyBtn = document.getElementById('minify-btn');
+const langSelect = document.getElementById('lang-select');
+const langBadge = document.getElementById('lang-badge');
+const padColorBadgeBtn = document.getElementById('pad-color-badge-btn');
+const padColorCurrent = document.getElementById('pad-color-current');
+const padColorDropdown = document.getElementById('pad-color-dropdown');
+
+const PAD_COLOR_HEX = {
+  blue: '#3b82f6',
+  purple: '#a855f7',
+  emerald: '#10b981',
+  amber: '#f59e0b',
+  rose: '#f43f5e',
+  cyan: '#06b6d4',
+  indigo: '#6366f1',
+  pink: '#ec4899',
+  orange: '#f97316',
+  teal: '#14b8a6',
+};
+
+// Search elements
+const searchToggleBtn = document.getElementById('search-toggle-btn');
+const searchBar = document.getElementById('search-bar');
+const findInput = document.getElementById('find-input');
+const findCount = document.getElementById('find-count');
+const findPrevBtn = document.getElementById('find-prev-btn');
+const findNextBtn = document.getElementById('find-next-btn');
+const findCaseBtn = document.getElementById('find-case-btn');
+const findCloseBtn = document.getElementById('find-close-btn');
 
 const limits = { maxLines: 100000, maxChars: 20000000 };
 
@@ -42,6 +78,17 @@ const state = {
   /** Last value the editor held that passed the limit check. */
   lastGood: '',
   lastSel: 0,
+  // Developer Editor State
+  languageMode: 'auto',
+  activeLanguage: 'text',
+  color: 'blue',
+  isFormatted: false,
+  isWrapped: false,
+  isFullscreen: false,
+  // Find state
+  findMatches: [],
+  currentFindIndex: -1,
+  matchCase: false,
 };
 
 /* ---------------------------------------------------------------- utilities */
@@ -98,9 +145,6 @@ function limitProblem(text) {
 let gutterLines = -1;
 let gutterText = '';
 function renderGutter(lines) {
-  // A 100k-line gutter is a ~680 KB string. Only touch it when the count moves,
-  // and grow or shrink by a single line — the Enter/Backspace case — instead of
-  // rebuilding the whole thing on every newline.
   if (lines === gutterLines) return;
   const rows = Math.max(1, lines);
 
@@ -119,13 +163,102 @@ function renderGutter(lines) {
   gutterEl.scrollTop = editorEl.scrollTop;
 }
 
+function getEffectiveLanguage(text) {
+  if (state.languageMode !== 'auto') {
+    return state.languageMode;
+  }
+  if (!window.CodeTools) return 'text';
+  const detected = CodeTools.detectLanguage(text);
+  return detected.language;
+}
+
+let highlightDebounce = null;
+function renderHighlight() {
+  const text = editorEl.value;
+  const lang = getEffectiveLanguage(text);
+  state.activeLanguage = lang;
+
+  updateLanguageBadge(lang);
+  updateDownloadLink(lang);
+
+  if (lang === 'text' || text.length > 200000) {
+    editorEl.classList.add('plain-mode');
+    highlightCodeEl.innerHTML = '';
+    return;
+  }
+
+  editorEl.classList.remove('plain-mode');
+  if (window.CodeTools) {
+    highlightCodeEl.innerHTML = CodeTools.highlight(text, lang) + '\n';
+  }
+
+  syncHighlightScroll();
+}
+
+function scheduleHighlight() {
+  clearTimeout(highlightDebounce);
+  highlightDebounce = setTimeout(renderHighlight, 40);
+}
+
+function syncHighlightScroll() {
+  if (!highlightEl || !gutterEl) return;
+  highlightEl.scrollTop = editorEl.scrollTop;
+  highlightEl.scrollLeft = editorEl.scrollLeft;
+  gutterEl.scrollTop = editorEl.scrollTop;
+}
+
+function updateLanguageBadge(lang) {
+  if (!langBadge) return;
+  const meta = window.CodeTools ? CodeTools.LANGUAGES.find(l => l.id === lang) : null;
+  const name = meta ? meta.name : lang.toUpperCase();
+
+  if (state.isFormatted) {
+    langBadge.textContent = `${name} • Formatted`;
+    langBadge.className = 'lang-badge formatted';
+  } else {
+    langBadge.textContent = state.languageMode === 'auto' ? `${name} detected` : name;
+    langBadge.className = 'lang-badge';
+  }
+
+  // Show/hide minify button for JSON
+  if (minifyBtn) {
+    minifyBtn.style.display = lang === 'json' ? 'inline-flex' : 'none';
+  }
+}
+
+function updateDownloadLink(lang) {
+  if (!state.padId || !downloadEl) return;
+  const meta = window.CodeTools ? CodeTools.LANGUAGES.find(l => l.id === lang) : null;
+  const ext = meta?.ext || 'txt';
+  const baseTitle = (titleEl.value.trim() || 'untitled').replace(/[^a-zA-Z0-9_\-\.]/g, '_');
+  const filename = baseTitle.includes('.') ? baseTitle : `${baseTitle}.${ext}`;
+
+  downloadEl.href = `/api/pads/${state.padId}/download`;
+  downloadEl.download = filename;
+}
+
+function updateCursorPos() {
+  if (!cursorPosEl) return;
+  const val = editorEl.value;
+  const selStart = editorEl.selectionStart;
+  const textBefore = val.slice(0, selStart);
+  const line = (textBefore.match(/\n/g) || []).length + 1;
+  const col = selStart - textBefore.lastIndexOf('\n');
+  cursorPosEl.textContent = `Ln ${line}, Col ${col}`;
+}
+
 function updateMeta() {
   const text = editorEl.value;
   const lines = countLines(text);
+  const chars = text.length;
+  const bytes = new Blob([text]).size;
+
   renderGutter(lines);
+  scheduleHighlight();
+  updateCursorPos();
 
   const pct = lines / limits.maxLines;
-  counterEl.textContent = `${lines.toLocaleString()} / ${limits.maxLines.toLocaleString()} lines`;
+  counterEl.textContent = `${lines.toLocaleString()} lines · ${chars.toLocaleString()} chars · ${formatBytes(bytes)}`;
   counterEl.className = `counter${pct >= 1 ? ' over' : pct >= 0.9 ? ' warn' : ''}`;
 }
 
@@ -140,12 +273,12 @@ function setConn(kind) {
   connPill.textContent = label;
   connPill.className = `pill ${kind === 'live' ? 'live' : kind === 'off' ? 'off' : 'warn'}`;
   viewersEl.textContent = kind === 'live' && state.viewers
-    ? `${state.viewers} viewer${state.viewers === 1 ? '' : 's'}`
+    ? `👥 ${state.viewers} viewing this pad`
     : '';
 }
 
 function markSaved(when) {
-  savedAtEl.textContent = when ? `saved ${formatDate(when)}` : '';
+  savedAtEl.textContent = when ? `saved ${timeAgo(when)}` : '';
 }
 
 /** Replace the editor contents, keeping the caret and scroll where sensible. */
@@ -169,6 +302,17 @@ function putText(text, edit) {
   updateMeta();
 }
 
+function updatePadColorBadge(colorName) {
+  const hex = PAD_COLOR_HEX[colorName] || '#3b82f6';
+  if (padColorCurrent) {
+    padColorCurrent.style.backgroundColor = hex;
+  }
+  if (padColorBadgeBtn) {
+    const label = colorName ? colorName.charAt(0).toUpperCase() + colorName.slice(1) : 'Blue';
+    padColorBadgeBtn.title = `Color: ${label} (click to change)`;
+  }
+}
+
 /** Take the server's copy as truth, discarding any local attempt. */
 function adoptServer(pad, reason) {
   const hadLocal = state.inflight !== null || editorEl.value !== state.shadow;
@@ -177,13 +321,17 @@ function adoptServer(pad, reason) {
   state.shadow = pad.text;
   state.inflight = null;
   state.stale = false;
+  if (pad.color) {
+    state.color = pad.color;
+    updatePadColorBadge(pad.color);
+  }
 
   if (editorEl.value !== pad.text) putText(pad.text, null);
   if (document.activeElement !== titleEl) titleEl.value = pad.title;
   markSaved(pad.updatedAt);
 
   if (hadLocal && reason === 'conflict') {
-    toast('Someone else edited this first — your last change was replaced.');
+    toast('Someone else edited this first — your last change was replaced.', 'warn');
   }
 }
 
@@ -222,14 +370,11 @@ function connect() {
     scheduleReconnect();
   };
 
-  // onclose always follows, so the retry is handled in one place.
   ws.onerror = () => {};
 }
 
 function scheduleReconnect() {
   attempts += 1;
-  // One failure is a blip; two means something is in the way, so start
-  // polling while the socket keeps retrying in the background.
   if (attempts >= 2) startPolling();
   else setConn('reconnecting');
 
@@ -241,7 +386,19 @@ function handleMessage(msg) {
   if (msg.t === 'hello') {
     if (msg.limits?.maxLines) limits.maxLines = msg.limits.maxLines;
     if (msg.limits?.maxChars) limits.maxChars = msg.limits.maxChars;
+    if (typeof msg.online === 'number') {
+      updateGlobalOnlineCount(msg.online);
+      loadPadStats();
+    }
     updateMeta();
+    return;
+  }
+
+  if (msg.t === 'presence_global') {
+    if (typeof msg.online === 'number') {
+      updateGlobalOnlineCount(msg.online);
+      loadPadStats();
+    }
     return;
   }
 
@@ -259,17 +416,12 @@ function handleMessage(msg) {
       state.shadow = state.inflight ?? state.shadow;
       state.inflight = null;
       markSaved(msg.updatedAt);
-      // Keep up with fast typing: anything typed while we waited goes now.
       if (editorEl.value !== state.shadow) sendEdit();
       else maybeResync();
       break;
 
     case 'edit':
       if (state.inflight !== null || editorEl.value !== state.shadow) {
-        // We have an unsent or unacknowledged change; applying a remote patch
-        // on top would corrupt both. Flagging it stale is what guarantees we
-        // still catch up if the local change never gets sent (an undo back to
-        // the last synced text would otherwise leave us holding old text).
         state.stale = true;
         break;
       }
@@ -285,23 +437,29 @@ function handleMessage(msg) {
       break;
 
     case 'title':
-      if (document.activeElement !== titleEl) titleEl.value = msg.title;
-      state.version = msg.version;
+    case 'color':
+    case 'meta':
+      if (msg.title && document.activeElement !== titleEl) titleEl.value = msg.title;
+      if (msg.color) {
+        state.color = msg.color;
+        updatePadColorBadge(msg.color);
+      }
+      if (msg.version) state.version = msg.version;
       loadList();
       break;
 
     case 'limit':
-      toast(msg.message);
+      toast(msg.message, 'error');
       break;
 
     case 'deleted':
-      toast('This pad was deleted by someone else.');
+      toast('This pad was deleted by someone else.', 'warn');
       closePad();
       loadList();
       break;
 
     case 'error':
-      toast(msg.message);
+      toast(msg.message, 'error');
       break;
 
     default:
@@ -313,7 +471,6 @@ function handleMessage(msg) {
 
 let sendTimer = null;
 
-/** Ask for the authoritative copy — used when we know we are behind. */
 function requestResync() {
   if (!socketReady() || !state.padId) return;
   state.stale = false;
@@ -326,7 +483,7 @@ function maybeResync() {
 
 function sendEdit() {
   if (state.mode !== 'ws' || !socketReady() || !state.padId) return;
-  if (state.inflight !== null) return; // one edit in flight at a time
+  if (state.inflight !== null) return;
 
   const text = editorEl.value;
   if (text === state.shadow) {
@@ -391,18 +548,18 @@ async function pollTick() {
       } else if (res.status === 409) {
         adoptServer(body.pad, 'conflict');
       } else if (res.status === 413) {
-        toast(body.error);
+        toast(body.error, 'error');
         if (body.pad) adoptServer(body.pad, 'limit');
       } else if (res.status === 404) {
         closePad();
         loadList();
       } else {
-        toast(body.error || 'Could not save.');
+        toast(body.error || 'Could not save.', 'error');
       }
     } else {
       const res = await fetch(`/api/pads/${state.padId}`);
       if (res.status === 404) {
-        toast('This pad was deleted.');
+        toast('This pad was deleted.', 'warn');
         closePad();
         loadList();
         return;
@@ -444,13 +601,20 @@ async function loadList() {
       : '<p>No pads yet.</p>';
   }
 
-  listEl.innerHTML = pads.map((pad) => `
+  listEl.innerHTML = pads.map((pad) => {
+    const colorHex = PAD_COLOR_HEX[pad.color] || '#3b82f6';
+    const colorName = pad.color || 'blue';
+    return `
     <li>
-      <button class="pad-item${pad.id === state.padId ? ' active' : ''}" data-id="${pad.id}">
-        <span class="pad-item-title">${escapeHtml(pad.title)}</span>
-        <span class="pad-item-meta">${pad.lines.toLocaleString()} lines · ${formatDate(pad.updatedAt)}</span>
+      <button class="pad-item${pad.id === state.padId ? ' active' : ''}" data-id="${pad.id}" style="--pad-color: ${colorHex}">
+        <div class="pad-item-header">
+          <span class="pad-color-dot" style="background-color: ${colorHex}" title="Tag: ${colorName}"></span>
+          <span class="pad-item-title">${escapeHtml(pad.title)}</span>
+        </div>
+        <span class="pad-item-meta">${pad.lines.toLocaleString()} lines · ${timeAgo(pad.updatedAt)}</span>
       </button>
-    </li>`).join('');
+    </li>`;
+  }).join('');
 
   loadPadStats();
 }
@@ -458,8 +622,12 @@ async function loadList() {
 async function loadPadStats() {
   try {
     const res = await fetch('/api/pads/stats');
-    const { count } = await res.json();
-    padStatsEl.textContent = count ? `${count} pad${count === 1 ? '' : 's'}` : '';
+    const { count, online } = await res.json();
+    if (typeof online === 'number') updateGlobalOnlineCount(online);
+    const padStr = count ? `${count} pad${count === 1 ? '' : 's'}` : '';
+    const onlineCount = typeof online === 'number' ? online : (typeof currentOnlineCount !== 'undefined' ? currentOnlineCount : 1);
+    const onlineStr = onlineCount ? ` · 🟢 ${onlineCount} online` : '';
+    padStatsEl.textContent = `${padStr}${onlineStr}`;
   } catch { /* decorative */ }
 }
 
@@ -473,25 +641,28 @@ async function openPad(id) {
   state.shadow = '';
   state.inflight = null;
   state.viewers = 0;
+  state.isFormatted = false;
   if (location.hash.slice(1) !== id) location.hash = id;
 
   mainEl.hidden = false;
   placeholderEl.hidden = true;
-  downloadEl.href = `/api/pads/${id}/download`;
   editorEl.value = '';
   updateMeta();
   setConn(socketReady() ? 'live' : 'connecting');
 
-  // Load over REST first so the text shows even before the socket joins.
   try {
     const res = await fetch(`/api/pads/${id}`);
     const pad = await res.json();
     if (!res.ok) throw new Error(pad.error || 'Could not open pad.');
-    if (state.padId !== id) return; // switched away while loading
+    if (state.padId !== id) return;
     titleEl.value = pad.title;
+    if (pad.color) {
+      state.color = pad.color;
+      updatePadColorBadge(pad.color);
+    }
     adoptServer(pad, 'open');
   } catch (err) {
-    toast(err.message);
+    toast(err.message, 'error');
   }
 
   if (socketReady()) ws.send(JSON.stringify({ t: 'join', padId: id }));
@@ -521,22 +692,193 @@ async function createPad() {
     titleEl.focus();
     titleEl.select();
   } catch (err) {
-    toast(err.message);
+    toast(err.message, 'error');
   }
+}
+
+/* ------------------------------------------------ Smart Paste & Formatting */
+
+function handleSmartPaste(e) {
+  const clipboardText = (e.clipboardData || window.clipboardData)?.getData('text');
+  if (!clipboardText) return;
+
+  const detected = window.CodeTools ? CodeTools.detectLanguage(clipboardText) : { language: 'text', isJson: false };
+
+  // Case 1: Valid JSON
+  if (detected.isJson) {
+    e.preventDefault();
+    const result = CodeTools.formatJson(clipboardText, 2);
+    const textToInsert = result.success ? result.text : clipboardText;
+
+    insertTextAtSelection(textToInsert);
+    state.isFormatted = result.success;
+    state.activeLanguage = 'json';
+
+    if (langSelect) langSelect.value = 'json';
+    state.languageMode = 'json';
+
+    updateMeta();
+    scheduleSend();
+
+    if (result.success) {
+      toast('JSON detected • Formatted cleanly', 'success');
+    }
+    return;
+  }
+
+  // Case 2: Code detected (JS, TS, SQL, HTML, CSS, Python, etc.)
+  if (detected.language !== 'text' && window.CodeTools) {
+    state.activeLanguage = detected.language;
+    if (state.languageMode === 'auto') {
+      updateLanguageBadge(detected.language);
+    }
+    toast(`${detected.label} detected`, 'info');
+  }
+}
+
+function insertTextAtSelection(text) {
+  const start = editorEl.selectionStart;
+  const end = editorEl.selectionEnd;
+  const val = editorEl.value;
+
+  const nextVal = val.slice(0, start) + text + val.slice(end);
+  const problem = limitProblem(nextVal);
+  if (problem) {
+    toast(problem, 'error');
+    return;
+  }
+
+  editorEl.value = nextVal;
+  state.lastGood = nextVal;
+  editorEl.selectionStart = editorEl.selectionEnd = start + text.length;
+}
+
+function formatDocument() {
+  if (!window.CodeTools) return;
+  const text = editorEl.value;
+  if (!text.trim()) return;
+
+  const lang = getEffectiveLanguage(text);
+  const result = CodeTools.formatCode(text, lang);
+
+  if (result.success && result.text !== text) {
+    state.isFormatted = true;
+    putText(result.text, null);
+    scheduleSend();
+    toast(`Formatted ${lang.toUpperCase()}`, 'success');
+  } else if (!result.success) {
+    toast('Unable to format automatically — original content preserved.', 'warn');
+  } else {
+    toast('Already formatted.', 'info');
+  }
+}
+
+function minifyDocument() {
+  if (!window.CodeTools) return;
+  const text = editorEl.value;
+  if (!text.trim()) return;
+
+  const result = CodeTools.minifyJson(text);
+  if (result.success) {
+    state.isFormatted = false;
+    putText(result.text, null);
+    scheduleSend();
+    toast('Minified JSON', 'success');
+  } else {
+    toast('Unable to minify invalid JSON — original content preserved.', 'warn');
+  }
+}
+
+/* ------------------------------------------------ Search & Find Overlay */
+
+function toggleSearchBar(show) {
+  const visible = show !== undefined ? show : searchBar.hidden;
+  searchBar.hidden = !visible;
+  if (visible) {
+    findInput.focus();
+    findInput.select();
+    performFind();
+  } else {
+    editorEl.focus();
+    clearFindHighlights();
+  }
+}
+
+function performFind() {
+  const query = findInput.value;
+  if (!query) {
+    findCount.textContent = '0 of 0';
+    state.findMatches = [];
+    state.currentFindIndex = -1;
+    return;
+  }
+
+  const text = editorEl.value;
+  const flags = state.matchCase ? 'g' : 'gi';
+  const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(escapedQuery, flags);
+
+  const matches = [];
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    matches.push({ start: match.index, end: match.index + match[0].length });
+  }
+
+  state.findMatches = matches;
+  if (matches.length > 0) {
+    if (state.currentFindIndex < 0 || state.currentFindIndex >= matches.length) {
+      state.currentFindIndex = 0;
+    }
+    jumpToMatch(state.currentFindIndex);
+  } else {
+    state.currentFindIndex = -1;
+    findCount.textContent = '0 of 0';
+  }
+}
+
+function jumpToMatch(index) {
+  if (index < 0 || index >= state.findMatches.length) return;
+  state.currentFindIndex = index;
+  const match = state.findMatches[index];
+
+  editorEl.focus();
+  editorEl.setSelectionRange(match.start, match.end);
+  findCount.textContent = `${index + 1} of ${state.findMatches.length}`;
+}
+
+function findNext() {
+  if (!state.findMatches.length) return;
+  const next = (state.currentFindIndex + 1) % state.findMatches.length;
+  jumpToMatch(next);
+}
+
+function findPrev() {
+  if (!state.findMatches.length) return;
+  const prev = (state.currentFindIndex - 1 + state.findMatches.length) % state.findMatches.length;
+  jumpToMatch(prev);
+}
+
+function clearFindHighlights() {
+  state.findMatches = [];
+  state.currentFindIndex = -1;
 }
 
 /* ------------------------------------------------------------------ events */
 
+editorEl.addEventListener('paste', (e) => {
+  handleSmartPaste(e);
+});
+
 editorEl.addEventListener('input', () => {
+  state.isFormatted = false;
   const problem = limitProblem(editorEl.value);
   if (problem) {
-    // Refuse the change outright rather than silently truncating a paste.
     editorEl.value = state.lastGood;
     const caret = Math.min(state.lastSel, state.lastGood.length);
     editorEl.selectionStart = caret;
     editorEl.selectionEnd = caret;
     updateMeta();
-    toast(problem);
+    toast(problem, 'error');
     return;
   }
 
@@ -546,25 +888,79 @@ editorEl.addEventListener('input', () => {
   scheduleSend();
 });
 
-// Keep the pre-change caret so a rejected paste can be put back where it was.
 editorEl.addEventListener('beforeinput', () => {
   state.lastSel = editorEl.selectionStart;
 });
 
-editorEl.addEventListener('scroll', () => {
-  gutterEl.scrollTop = editorEl.scrollTop;
+editorEl.addEventListener('scroll', syncHighlightScroll);
+
+// Cursor movement tracking
+['keyup', 'click', 'select'].forEach((evt) => {
+  editorEl.addEventListener(evt, updateCursorPos);
 });
 
-// Tab should indent, not jump out of the editor.
+// Tab indentation and keyboard shortcuts inside editor
 editorEl.addEventListener('keydown', (e) => {
-  if (e.key !== 'Tab' || e.shiftKey) return;
-  e.preventDefault();
-  const { selectionStart: s, selectionEnd: end, value } = editorEl;
-  editorEl.value = `${value.slice(0, s)}  ${value.slice(end)}`;
-  editorEl.selectionStart = editorEl.selectionEnd = s + 2;
-  editorEl.dispatchEvent(new Event('input'));
+  // Tab key: indent 2 spaces
+  if (e.key === 'Tab' && !e.shiftKey) {
+    e.preventDefault();
+    const { selectionStart: s, selectionEnd: end, value } = editorEl;
+    editorEl.value = `${value.slice(0, s)}  ${value.slice(end)}`;
+    editorEl.selectionStart = editorEl.selectionEnd = s + 2;
+    editorEl.dispatchEvent(new Event('input'));
+    return;
+  }
+
+  // Shift + Tab: unindent
+  if (e.key === 'Tab' && e.shiftKey) {
+    e.preventDefault();
+    const { selectionStart: s, selectionEnd: end, value } = editorEl;
+    if (value.slice(s - 2, s) === '  ') {
+      editorEl.value = `${value.slice(0, s - 2)}${value.slice(end)}`;
+      editorEl.selectionStart = editorEl.selectionEnd = s - 2;
+      editorEl.dispatchEvent(new Event('input'));
+    }
+    return;
+  }
 });
 
+// Global Keyboard Shortcuts
+window.addEventListener('keydown', (e) => {
+  // Ctrl/Cmd + S -> Save feedback
+  if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+    e.preventDefault();
+    if (state.padId) {
+      sendEdit();
+      toast('Saved to database', 'success');
+    }
+    return;
+  }
+
+  // Shift + Alt + F -> Format
+  if (e.shiftKey && e.altKey && (e.key === 'f' || e.key === 'F')) {
+    e.preventDefault();
+    formatDocument();
+    return;
+  }
+
+  // Ctrl/Cmd + F -> Search
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
+    e.preventDefault();
+    toggleSearchBar(true);
+    return;
+  }
+
+  // Esc -> Close search / exit fullscreen
+  if (e.key === 'Escape') {
+    if (!searchBar.hidden) {
+      toggleSearchBar(false);
+    } else if (state.isFullscreen) {
+      toggleFullscreen(false);
+    }
+  }
+});
+
+// Title input handler
 let titleTimer = null;
 titleEl.addEventListener('input', () => {
   clearTimeout(titleTimer);
@@ -581,9 +977,10 @@ titleEl.addEventListener('input', () => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ title }),
         });
-      } catch { /* the poll loop will retry the body; the title can wait */ }
+      } catch {}
     }
     loadList();
+    updateDownloadLink(state.activeLanguage);
   }, 400);
 });
 
@@ -601,34 +998,142 @@ searchEl.addEventListener('input', () => {
 document.getElementById('new-pad').addEventListener('click', createPad);
 document.getElementById('new-pad-2').addEventListener('click', createPad);
 
-document.getElementById('copy-pad').addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText(editorEl.value);
-    toast('Copied to clipboard.');
-  } catch {
-    // Clipboard access needs a secure context; over plain http on a tunnel it
-    // will not be there, so fall back to selecting the text.
-    editorEl.select();
-    toast('Press ⌘/Ctrl+C to copy.');
+// Pad Color Picker Dropdown Events
+padColorBadgeBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (padColorDropdown) padColorDropdown.hidden = !padColorDropdown.hidden;
+});
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.pad-color-picker-wrap')) {
+    if (padColorDropdown) padColorDropdown.hidden = true;
   }
 });
 
-document.getElementById('delete-pad').addEventListener('click', async () => {
+padColorDropdown?.addEventListener('click', async (e) => {
+  const opt = e.target.closest('.color-dot-opt');
+  if (!opt || !state.padId) return;
+  const newColor = opt.dataset.color;
+  if (padColorDropdown) padColorDropdown.hidden = true;
+  if (!newColor || newColor === state.color) return;
+
+  state.color = newColor;
+  updatePadColorBadge(newColor);
+
+  if (socketReady()) {
+    ws.send(JSON.stringify({ t: 'color', padId: state.padId, color: newColor }));
+  } else {
+    try {
+      await fetch(`/api/pads/${state.padId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ color: newColor }),
+      });
+    } catch {}
+  }
+  loadList();
+  toast(`Pad color set to ${newColor}`, 'success');
+});
+
+// Copy action
+copyPadBtn.addEventListener('click', async () => {
+  await copyToClipboard(editorEl.value, 'Copied pad text to clipboard!');
+});
+
+// Delete action
+deletePadBtn.addEventListener('click', async () => {
   if (!state.padId) return;
   const name = titleEl.value || 'this pad';
-  if (!confirm(`Delete "${name}"? This removes it from the database permanently.`)) return;
+  const ok = await showConfirmModal({
+    title: 'Delete Shared Pad',
+    message: `Are you sure you want to permanently delete "${name}"? This removes it from the database for everyone.`,
+    confirmText: 'Delete Pad',
+    danger: true,
+  });
+  if (!ok) return;
 
   try {
     const res = await fetch(`/api/pads/${state.padId}`, { method: 'DELETE' });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error || 'Delete failed.');
-    toast(`Deleted "${name}".`);
+    toast(`Deleted "${name}".`, 'info');
     closePad();
     loadList();
     refreshStorage();
   } catch (err) {
-    toast(err.message);
+    toast(err.message, 'error');
   }
+});
+
+// Clear pad action
+clearPadBtn?.addEventListener('click', async () => {
+  if (!editorEl.value) return;
+  const ok = await showConfirmModal({
+    title: 'Clear Pad Content',
+    message: 'Are you sure you want to clear all text in this pad?',
+    confirmText: 'Clear Text',
+    danger: true,
+  });
+  if (!ok) return;
+  editorEl.value = '';
+  editorEl.dispatchEvent(new Event('input'));
+  toast('Pad cleared', 'info');
+});
+
+// Word wrap toggle
+wrapToggleBtn?.addEventListener('click', () => {
+  state.isWrapped = !state.isWrapped;
+  editorEl.setAttribute('wrap', state.isWrapped ? 'soft' : 'off');
+  editorEl.classList.toggle('wrap', state.isWrapped);
+  highlightEl.classList.toggle('wrap', state.isWrapped);
+  wrapToggleBtn.textContent = state.isWrapped ? 'Wrap: On' : 'Wrap: Off';
+  wrapToggleBtn.classList.toggle('active', state.isWrapped);
+  syncHighlightScroll();
+});
+
+// Fullscreen toggle
+function toggleFullscreen(force) {
+  state.isFullscreen = force !== undefined ? force : !state.isFullscreen;
+  const container = document.getElementById('editor-container');
+  container.classList.toggle('fullscreen', state.isFullscreen);
+  fullscreenBtn.textContent = state.isFullscreen ? 'Exit Fullscreen' : '⛶ Fullscreen';
+  fullscreenBtn.classList.toggle('active', state.isFullscreen);
+}
+
+fullscreenBtn?.addEventListener('click', () => toggleFullscreen());
+
+// Format button
+formatBtn?.addEventListener('click', formatDocument);
+
+// Minify button
+minifyBtn?.addEventListener('click', minifyDocument);
+
+// Language select dropdown change
+langSelect?.addEventListener('change', () => {
+  state.languageMode = langSelect.value;
+  renderHighlight();
+});
+
+// Search bar events
+searchToggleBtn?.addEventListener('click', () => toggleSearchBar());
+findCloseBtn?.addEventListener('click', () => toggleSearchBar(false));
+
+findInput?.addEventListener('input', performFind);
+findInput?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (e.shiftKey) findPrev();
+    else findNext();
+  }
+});
+
+findNextBtn?.addEventListener('click', findNext);
+findPrevBtn?.addEventListener('click', findPrev);
+
+findCaseBtn?.addEventListener('click', () => {
+  state.matchCase = !state.matchCase;
+  findCaseBtn.classList.toggle('active', state.matchCase);
+  performFind();
 });
 
 window.addEventListener('hashchange', () => {
@@ -645,7 +1150,7 @@ async function init() {
     const cfg = await res.json();
     if (cfg.maxPadLines) limits.maxLines = cfg.maxPadLines;
     if (cfg.maxPadChars) limits.maxChars = cfg.maxPadChars;
-  } catch { /* fall back to the built-in defaults */ }
+  } catch {}
 
   updateMeta();
   await loadList();
@@ -655,15 +1160,11 @@ async function init() {
 
   connect();
 
-  // Idle tunnels drop quiet sockets; a ping every 25s keeps ours alive.
   pingTimer = setInterval(() => {
     if (socketReady()) ws.send(JSON.stringify({ t: 'ping' }));
   }, 25000);
 
-  // Safety net for a client that went quiet while marked stale.
   setInterval(maybeResync, 3000);
-
-  // Cheap because the listing never includes pad bodies.
   setInterval(() => { if (!document.hidden) loadList(); }, 15000);
 }
 

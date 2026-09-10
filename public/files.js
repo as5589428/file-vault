@@ -50,14 +50,14 @@ function getCategory(name = '', type = '') {
   if (type.startsWith('image/')) return 'image';
   if (type.startsWith('video/') || type.startsWith('audio/')) return 'media';
   if (['doc', 'docx', 'pdf', 'txt', 'rtf', 'odt', 'xls', 'xlsx', 'ppt', 'pptx', 'csv'].includes(ext)) return 'document';
-  if (['js', 'ts', 'py', 'java', 'c', 'cpp', 'html', 'css', 'json', 'xml', 'yml', 'yaml', 'sh', 'sql'].includes(ext)) return 'code';
+  if (['js', 'ts', 'jsx', 'tsx', 'py', 'java', 'c', 'cpp', 'html', 'css', 'json', 'xml', 'yml', 'yaml', 'sh', 'sql', 'rs', 'go', 'php'].includes(ext)) return 'code';
   if (['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz'].includes(ext)) return 'archive';
   return 'other';
 }
 
 async function load() {
-  rowsEl.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:32px;"><div class="jet-banner"><span class="fighter-jet">✈️</span> <span class="jet-trail">Retrieving files from database...</span></div></td></tr>`;
-  gridContainer.innerHTML = `<div class="jet-banner" style="grid-column: 1 / -1;"><span class="fighter-jet">✈️</span> <span class="jet-trail">Retrieving files from database...</span></div>`;
+  rowsEl.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:32px;"><div class="jet-banner"><span class="fighter-jet">✈️</span> <span class="jet-trail">Retrieving files from MongoDB GridFS...</span></div></td></tr>`;
+  gridContainer.innerHTML = `<div class="jet-banner" style="grid-column: 1 / -1;"><span class="fighter-jet">✈️</span> <span class="jet-trail">Retrieving files from MongoDB GridFS...</span></div>`;
 
   const params = new URLSearchParams({
     page: state.page,
@@ -119,7 +119,7 @@ function render() {
       const isChecked = state.selectedIds.has(f.id);
       return `
         <tr data-id="${f.id}" class="${isNew ? 'new-file-highlight' : ''}">
-          <td><input type="checkbox" class="file-cb" data-cb-id="${f.id}" ${isChecked ? 'checked' : ''}></td>
+          <td><input type="checkbox" class="file-cb" data-cb-id="${f.id}" ${isChecked ? 'checked' : ''} aria-label="Select file"></td>
           <td>
             <div class="fname">
               <span class="file-icon">${fileIcon(f.name, f.contentType)}</span>
@@ -129,7 +129,7 @@ function render() {
           </td>
           <td><span class="type-chip" title="${escapeHtml(f.contentType)}">${escapeHtml(shortType(f.name, f.contentType))}</span></td>
           <td class="nowrap">${formatBytes(f.size)}</td>
-          <td class="nowrap">${formatDate(f.uploadedAt)}</td>
+          <td class="nowrap" title="${formatDate(f.uploadedAt)}">${timeAgo(f.uploadedAt)}</td>
           <td class="row-actions">
             <button class="btn small" data-preview="${f.id}">View</button>
             <a class="btn small primary" href="${f.downloadUrl}" download>Download</a>
@@ -145,13 +145,13 @@ function render() {
         <div class="card-item ${isNew ? 'new-file-highlight' : ''}" data-id="${f.id}">
           <div class="card-head">
             <div class="icon-box">${fileIcon(f.name, f.contentType)}</div>
-            <input type="checkbox" class="file-cb" data-cb-id="${f.id}" ${isChecked ? 'checked' : ''}>
+            <input type="checkbox" class="file-cb" data-cb-id="${f.id}" ${isChecked ? 'checked' : ''} aria-label="Select file">
           </div>
           <div class="card-title" data-preview="${f.id}" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</div>
-          ${isNew ? '<div style="margin-bottom:8px;"><span class="badge-new">NEW FILE</span></div>' : ''}
+          ${isNew ? '<div style="margin-bottom:6px;"><span class="badge-new">NEW FILE</span></div>' : ''}
           <div class="card-meta">
-            <span>${formatBytes(f.size)}</span>
-            <span class="type-chip">${escapeHtml(shortType(f.name, f.contentType))}</span>
+            <span class="type-chip">${escapeHtml(shortType(f.name, f.contentType))} • ${formatBytes(f.size)}</span>
+            <span title="${formatDate(f.uploadedAt)}">${timeAgo(f.uploadedAt)}</span>
           </div>
           <div class="card-actions">
             <button class="btn small" data-preview="${f.id}">View</button>
@@ -221,7 +221,13 @@ modalCopyLink.addEventListener('click', () => {
 
 modalDelete.addEventListener('click', async () => {
   if (!state.currentFile) return;
-  if (!confirm(`Delete "${state.currentFile.name}" permanently?`)) return;
+  const ok = await showConfirmModal({
+    title: 'Delete File',
+    message: `Are you sure you want to permanently delete "${state.currentFile.name}"? This cannot be undone.`,
+    confirmText: 'Delete File',
+    danger: true,
+  });
+  if (!ok) return;
   await deleteFile(state.currentFile.id, state.currentFile.name);
   previewModal.classList.remove('open');
 });
@@ -233,13 +239,13 @@ async function deleteFile(id, name) {
     const res = await fetch(`/api/files/${id}`, { method: 'DELETE' });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error || 'Delete failed');
-    toast(`Deleted "${name}".`);
+    toast(`Deleted "${name}".`, 'info');
     state.selectedIds.delete(id);
     refreshStorage();
     if (state.files.length === 1 && state.page > 1) state.page -= 1;
     load();
   } catch (err) {
-    toast(err.message);
+    toast(err.message, 'error');
   }
 }
 
@@ -255,7 +261,13 @@ document.addEventListener('click', async (e) => {
   const deleteBtn = e.target.closest('[data-delete]');
   if (deleteBtn) {
     const { delete: id, name } = deleteBtn.dataset;
-    if (confirm(`Delete "${name}"? This removes it permanently.`)) {
+    const ok = await showConfirmModal({
+      title: 'Delete File',
+      message: `Permanently delete "${name}" from MongoDB GridFS?`,
+      confirmText: 'Delete',
+      danger: true,
+    });
+    if (ok) {
       await deleteFile(id, name);
     }
     return;
@@ -290,12 +302,18 @@ batchDownloadBtn?.addEventListener('click', () => {
       a.click();
       document.body.removeChild(a);
     });
-  toast(`Started downloading ${state.selectedIds.size} files.`);
+  toast(`Started downloading ${state.selectedIds.size} files.`, 'info');
 });
 
 batchDeleteBtn?.addEventListener('click', async () => {
   const count = state.selectedIds.size;
-  if (!confirm(`Permanently delete ${count} selected files?`)) return;
+  const ok = await showConfirmModal({
+    title: 'Delete Selected Files',
+    message: `Are you sure you want to permanently delete all ${count} selected files?`,
+    confirmText: `Delete ${count} Files`,
+    danger: true,
+  });
+  if (!ok) return;
 
   const ids = Array.from(state.selectedIds);
   let deleted = 0;
@@ -306,7 +324,7 @@ batchDeleteBtn?.addEventListener('click', async () => {
     } catch {}
   }
   state.selectedIds.clear();
-  toast(`Deleted ${deleted} of ${count} files.`);
+  toast(`Deleted ${deleted} of ${count} files.`, 'info');
   refreshStorage();
   load();
 });
@@ -348,6 +366,15 @@ searchEl.addEventListener('input', () => {
     state.page = 1;
     load();
   }, 250);
+});
+
+// "/" shortcut to focus search
+window.addEventListener('keydown', (e) => {
+  if (e.key === '/' && document.activeElement !== searchEl && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+    e.preventDefault();
+    searchEl.focus();
+    searchEl.select();
+  }
 });
 
 sortEl.addEventListener('change', () => {

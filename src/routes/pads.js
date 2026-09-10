@@ -2,8 +2,8 @@ import express from 'express';
 import { config } from '../config.js';
 import { getPadsCollection } from '../db.js';
 import { contentDisposition, wrap } from '../http.js';
-import { cleanTitle, countLines, limitError, padObjectId, toPublicPad } from '../pads.js';
-import { notifyPadDeleted, readPad, writePad } from '../realtime.js';
+import { cleanTitle, cleanColor, getDeterministicColor, countLines, limitError, padObjectId, toPublicPad } from '../pads.js';
+import { notifyPadDeleted, readPad, writePad, getOnlineCount } from '../realtime.js';
 
 export const padsRouter = express.Router();
 
@@ -59,9 +59,12 @@ padsRouter.post('/', wrap(async (req, res) => {
   const overLimit = limitError(text);
   if (overLimit) return res.status(413).json({ error: overLimit });
 
+  const title = cleanTitle(req.body?.title || 'Untitled');
+  const color = cleanColor(req.body?.color) || getDeterministicColor(title);
   const now = new Date();
   const doc = {
-    title: cleanTitle(req.body?.title || 'Untitled'),
+    title,
+    color,
     text,
     version: 1,
     lines: countLines(text),
@@ -81,7 +84,12 @@ padsRouter.get('/stats', wrap(async (_req, res) => {
     .aggregate([{ $group: { _id: null, count: { $sum: 1 }, lines: { $sum: '$lines' } } }])
     .toArray();
 
-  res.json({ count: row?.count || 0, lines: row?.lines || 0, maxLines: config.maxPadLines });
+  res.json({
+    count: row?.count || 0,
+    lines: row?.lines || 0,
+    maxLines: config.maxPadLines,
+    online: getOnlineCount(),
+  });
 }));
 
 /* -------------------------------------------------------------------- read */
@@ -104,9 +112,9 @@ padsRouter.get('/:id', wrap(async (req, res) => {
 padsRouter.put('/:id', wrap(async (req, res) => {
   if (!padObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid pad id.' });
 
-  const { text, title } = req.body || {};
-  if (text === undefined && title === undefined) {
-    return res.status(400).json({ error: 'Nothing to update — send text and/or title.' });
+  const { text, title, color } = req.body || {};
+  if (text === undefined && title === undefined && color === undefined) {
+    return res.status(400).json({ error: 'Nothing to update — send text, title, and/or color.' });
   }
   if (text !== undefined && typeof text !== 'string') {
     return res.status(400).json({ error: 'Text must be a string.' });
@@ -117,7 +125,7 @@ padsRouter.put('/:id', wrap(async (req, res) => {
     return res.status(400).json({ error: 'A text update needs the integer version it is based on.' });
   }
 
-  const result = await writePad(req.params.id, { text, title, baseVersion });
+  const result = await writePad(req.params.id, { text, title, color, baseVersion });
   if (result.ok) return res.json(result.pad);
 
   if (result.kind === 'missing') return res.status(404).json({ error: 'Pad not found.' });

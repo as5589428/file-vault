@@ -62,17 +62,35 @@ export function editRangeError(text, edit) {
   return null;
 }
 
+export const PAD_COLORS = ['blue', 'purple', 'emerald', 'amber', 'rose', 'cyan', 'indigo', 'pink', 'orange', 'teal'];
+
+export function getDeterministicColor(str = '') {
+  let hash = 0;
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i += 1) {
+    hash = (hash << 5) - hash + s.charCodeAt(i);
+    hash |= 0;
+  }
+  return PAD_COLORS[Math.abs(hash) % PAD_COLORS.length];
+}
+
+export function cleanColor(val) {
+  return PAD_COLORS.includes(val) ? val : null;
+}
+
 /** Shape a stored pad for the API, optionally without the (large) body. */
 export function toPublicPad(doc, { withText = true } = {}) {
+  const docId = doc._id ? doc._id.toString() : (doc.id || '');
   const pad = {
-    id: doc._id.toString(),
+    id: docId,
     title: doc.title,
+    color: doc.color || getDeterministicColor(docId || doc.title || ''),
     lines: doc.lines ?? countLines(doc.text || ''),
     chars: doc.chars ?? (doc.text || '').length,
     version: doc.version || 0,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
-    downloadUrl: `/api/pads/${doc._id.toString()}/download`,
+    downloadUrl: `/api/pads/${docId}/download`,
   };
   if (withText) pad.text = doc.text || '';
   return pad;
