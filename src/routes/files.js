@@ -17,10 +17,14 @@ function escapeRegex(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Strip any path components a browser may have sent (e.g. folder uploads). */
+/** Strip any path components a browser may have sent (e.g. folder uploads) and sanitize. */
 function safeName(name) {
-  const base = String(name || 'unnamed').split(/[\\/]/).pop().trim();
-  return base.slice(0, 255) || 'unnamed';
+  if (!name || typeof name !== 'string') return `file-${Date.now()}`;
+  // Strip null bytes and directory paths (prevent path traversal)
+  const clean = name.replace(/\0/g, '').split(/[\\/]/).pop().trim();
+  // Strip control characters while preserving unicode and standard filename characters
+  const sanitized = clean.replace(/[\x00-\x1f\x7f]/g, '').trim();
+  return sanitized.slice(0, 255) || `file-${Date.now()}`;
 }
 
 /** Shape a raw GridFS document into what the front-end consumes. */
@@ -53,6 +57,16 @@ async function removeFileData(id) {
 filesRouter.post('/upload', (req, res) => {
   if (!req.is('multipart/form-data')) {
     return res.status(400).json({ error: 'Expected a multipart/form-data request.' });
+  }
+
+  // Early check: if total Content-Length exceeds allowable batch limit, reject with 413 immediately
+  const contentLength = Number(req.headers['content-length']);
+  const maxTotalBytes = config.maxFileSizeBytes * config.maxFilesPerRequest;
+  if (Number.isFinite(contentLength) && contentLength > maxTotalBytes) {
+    return res.status(413).json({
+      error: `Upload payload exceeds the maximum allowed request size of ${Math.round(maxTotalBytes / (1024 * 1024))} MB.`,
+      code: 'PAYLOAD_TOO_LARGE',
+    });
   }
 
   const bucket = getBucket();
@@ -114,7 +128,7 @@ filesRouter.post('/upload', (req, res) => {
          * lets every buffered write flush first, so by the time the callback
          * runs nothing else can touch this file id.
          */
-        const discard = (error) => {
+        const discard = (error, status = 400, code = 'UPLOAD_FAILED') => {
           if (discarded) return;
           discarded = true;
           fileStream.unpipe(uploadStream);
@@ -122,17 +136,22 @@ filesRouter.post('/upload', (req, res) => {
           uploadStream.end(() => {
             removeFileData(uploadStream.id)
               .catch(() => {})
-              .finally(() => settle({ ok: false, name, error }));
+              .finally(() => settle({ ok: false, name, error, status, code }));
           });
         };
 
         // Busboy truncates at the size limit and emits this.
         fileStream.on('limit', () =>
-          discard(`Larger than the ${config.maxFileSizeMb} MB limit.`));
+          discard(
+            `File is too large for the current upload configuration. Maximum allowed size is ${config.maxFileSizeMb} MB.`,
+            413,
+            'PAYLOAD_TOO_LARGE',
+          ),
+        );
 
-        fileStream.on('error', (err) => discard(err.message));
+        fileStream.on('error', (err) => discard(err.message, 400, 'STREAM_ERROR'));
 
-        uploadStream.on('error', (err) => settle({ ok: false, name, error: err.message }));
+        uploadStream.on('error', (err) => settle({ ok: false, name, error: err.message, status: 500, code: 'STORAGE_ERROR' }));
 
         uploadStream.on('finish', () =>
           discarded ? undefined : settle({
@@ -161,12 +180,19 @@ filesRouter.post('/upload', (req, res) => {
   busboy.on('close', async () => {
     const results = await Promise.all(tasks);
     const uploaded = results.filter((r) => r.ok).map((r) => r.file);
-    const failed = results.filter((r) => !r.ok).map(({ name, error }) => ({ name, error }));
+    const failed = results.filter((r) => !r.ok).map(({ name, error, status, code }) => ({
+      name,
+      error,
+      status: status || 400,
+      code: code || 'UPLOAD_FAILED',
+    }));
 
     if (filesRejected > 0) {
       failed.push({
         name: `${filesRejected} file(s)`,
         error: `Only ${config.maxFilesPerRequest} files are accepted per request.`,
+        status: 400,
+        code: 'TOO_MANY_FILES',
       });
     }
 
@@ -174,7 +200,20 @@ filesRouter.post('/upload', (req, res) => {
       return finish(400, { error: 'No files were included in the request.' });
     }
 
-    finish(failed.length && !uploaded.length ? 400 : 200, { uploaded, failed });
+    // If all failed and any was over the limit, respond with HTTP 413 Payload Too Large
+    let responseStatus = 200;
+    if (failed.length && !uploaded.length) {
+      const has413 = failed.some((f) => f.status === 413 || f.code === 'PAYLOAD_TOO_LARGE');
+      responseStatus = has413 ? 413 : 400;
+    }
+
+    finish(responseStatus, {
+      uploaded,
+      failed,
+      error: responseStatus === 413
+        ? 'File is too large for the current upload configuration.'
+        : (failed.length && !uploaded.length ? (failed[0]?.error || 'Upload failed.') : undefined),
+    });
   });
 
   req.pipe(busboy);

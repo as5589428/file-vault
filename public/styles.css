@@ -372,10 +372,10 @@ h1 {
   border: 2px dashed var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  padding: 48px 24px;
+  padding: 42px 24px;
   text-align: center;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   position: relative;
   overflow: hidden;
 }
@@ -383,46 +383,296 @@ h1 {
 .dropzone:hover {
   border-color: var(--accent);
   background: var(--accent-soft);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
 }
 
 .dropzone.dragging {
   border-color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: 0 0 24px var(--accent-glow);
+  box-shadow: 0 0 32px var(--accent-glow);
+  transform: scale(1.008);
 }
 
-.dropzone .icon { font-size: 40px; line-height: 1; margin-bottom: 12px; }
-.dropzone .title { font-weight: 650; font-size: 16px; color: var(--text); }
-.dropzone .hint { color: var(--muted); font-size: 13px; margin-top: 6px; }
+/* Drag overlay state */
+.dropzone-drag-overlay {
+  position: absolute;
+  inset: 0;
+  background: var(--glass);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  pointer-events: none;
+  border-radius: inherit;
+  border: 2px dashed var(--accent);
+  animation: fadeInOverlay 0.2s ease;
+}
 
-.actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; align-items: center; }
+@keyframes fadeInOverlay {
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1); }
+}
 
-.queue { margin-top: 20px; display: flex; flex-direction: column; gap: 10px; }
+.drag-overlay-content {
+  text-align: center;
+}
+
+.drop-pulse-icon {
+  font-size: 52px;
+  animation: pulseDrop 1.2s infinite ease-in-out;
+}
+
+@keyframes pulseDrop {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+.drop-pulse-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--accent);
+  margin-top: 8px;
+}
+
+.drop-pulse-sub {
+  font-size: 13.5px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.dropzone-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.dropzone-icon {
+  font-size: 42px;
+  line-height: 1;
+  transition: transform 0.2s ease;
+}
+
+.dropzone:hover .dropzone-icon {
+  transform: translateY(-3px) scale(1.08);
+}
+
+.dropzone-title {
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.dropzone-divider {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 220px;
+  margin: 2px 0;
+}
+
+.dropzone-divider::before,
+.dropzone-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.divider-text {
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.dropzone-browse-btn {
+  padding: 8px 24px;
+  font-size: 13.5px;
+  box-shadow: 0 2px 8px var(--accent-glow);
+}
+
+.dropzone-paste-tip {
+  color: var(--text-secondary);
+  font-size: 13px;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.kbd-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text);
+  background-color: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.2);
+}
+
+.dropzone .hint {
+  color: var(--muted);
+  font-size: 12.5px;
+  max-width: 540px;
+  margin-top: 2px;
+}
+
+.dropzone-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.type-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  color: var(--muted);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-code);
+}
+
+/* ---------------------------------------------------------------- Actions Bar */
+
+.actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* ---------------------------------------------------------------- Upload Queue */
+
+.queue {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 
 .queue-item {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
+  gap: 14px;
+  padding: 12px 18px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  transition: all 0.15s ease;
+  transition: all 0.2s ease;
+  position: relative;
+  overflow: hidden;
 }
 
-.queue-item .file-icon { font-size: 22px; flex-shrink: 0; }
-.queue-item .info { flex: 1; min-width: 0; }
-.queue-item .name { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-code); }
-.queue-item .meta { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
-.queue-item .meta.error { color: var(--danger); font-weight: 550; }
-.queue-item .meta.done { color: var(--success); font-weight: 550; }
+.queue-item:hover {
+  border-color: var(--border-glow);
+  box-shadow: var(--shadow-sm);
+}
+
+.queue-leading {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.queue-item .file-icon {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.queue-thumbnail {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+
+.queue-item .info {
+  flex: 1;
+  min-width: 0;
+}
+
+.name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.queue-item .name {
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-code);
+  color: var(--text);
+}
+
+.file-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface-alt);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.queue-item .meta {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin-top: 3px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.queue-item .meta.error {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.queue-item .meta.done {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.queue-item .meta.uploading {
+  color: var(--accent);
+  font-weight: 600;
+}
 
 .bar {
-  height: 5px;
+  height: 6px;
   background: var(--surface-alt);
   border-radius: 99px;
   overflow: hidden;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .bar > div {
@@ -430,11 +680,23 @@ h1 {
   width: 0;
   background: var(--accent);
   border-radius: 99px;
-  transition: width 0.2s ease;
+  transition: width 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.queue-item.done .bar > div { background: var(--success); }
-.queue-item.error .bar > div { background: var(--danger); }
+.queue-item.done .bar > div {
+  background: var(--success);
+}
+
+.queue-item.error .bar > div {
+  background: var(--danger);
+}
+
+.queue-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
 
 /* Jet upload banner */
 .jet-banner {
@@ -450,9 +712,20 @@ h1 {
   font-size: 13.5px;
   font-weight: 600;
   margin-top: 14px;
+  animation: fadeInOverlay 0.3s ease;
 }
 
-.fighter-jet { display: inline-block; font-size: 20px; transform: rotate(-25deg); }
+.fighter-jet {
+  display: inline-block;
+  font-size: 20px;
+  transform: rotate(-25deg);
+  animation: jetHover 1.5s infinite ease-in-out alternate;
+}
+
+@keyframes jetHover {
+  from { transform: rotate(-25deg) translateY(0); }
+  to { transform: rotate(-25deg) translateY(-3px); }
+}
 
 /* ---------------------------------------------------------------- File Library UI */
 

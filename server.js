@@ -47,7 +47,16 @@ app.use((_req, res) => res.status(404).json({ error: 'Not found.' }));
 app.use((err, _req, res, _next) => {
   console.error('[error]', err);
   if (res.headersSent) return res.destroy();
-  res.status(500).json({ error: err.message || 'Internal server error.' });
+
+  const status = err.status || err.statusCode || 500;
+  if (status === 413 || err.type === 'entity.too.large') {
+    return res.status(413).json({
+      error: 'File is too large for the current upload configuration.',
+      code: 'PAYLOAD_TOO_LARGE',
+    });
+  }
+
+  res.status(status).json({ error: err.message || 'Internal server error.' });
 });
 
 const server = await start();

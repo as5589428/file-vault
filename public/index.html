@@ -40,17 +40,42 @@
 
   <main>
     <h1>Upload files</h1>
-    <p class="subtitle">Any file type. Stored in MongoDB via GridFS chunk streaming, so file size is unlimited.</p>
+    <p class="subtitle">Fast, reliable file sharing with direct MongoDB GridFS chunk streaming. Bitbucket repositories, screenshots, code &amp; archives supported.</p>
 
-    <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose files to upload">
-      <div class="icon">📤</div>
-      <div class="title">Drop files here, or click to browse</div>
-      <div class="hint" id="limit-hint">Documents, images, video, archives, source code, JSON — anything.</div>
+    <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Drop files here or click to browse">
+      <div class="dropzone-drag-overlay" id="drag-overlay" hidden>
+        <div class="drag-overlay-content">
+          <div class="drop-pulse-icon">📥</div>
+          <div class="drop-pulse-title">Drop files here to upload</div>
+          <div class="drop-pulse-sub">Single files, archives, code &amp; screenshots</div>
+        </div>
+      </div>
+      <div class="dropzone-content">
+        <div class="dropzone-icon">📤</div>
+        <div class="dropzone-title">Drag &amp; Drop files here</div>
+        <div class="dropzone-divider"><span class="divider-text">or</span></div>
+        <div>
+          <button type="button" class="btn primary dropzone-browse-btn" id="browse-btn">Choose Files</button>
+        </div>
+        <div class="dropzone-paste-tip">
+          You can also paste screenshots directly using <kbd class="kbd-badge">Ctrl</kbd> + <kbd class="kbd-badge">V</kbd>
+        </div>
+        <div class="hint" id="limit-hint">Documents, images, video, archives, source code, JSON — anything.</div>
+        <div class="dropzone-tags">
+          <span class="type-pill">⚡ Bitbucket Repos</span>
+          <span class="type-pill">📦 ZIP / TAR</span>
+          <span class="type-pill">💻 JS / TS / Python / Go</span>
+          <span class="type-pill">🔧 JSON / YAML</span>
+          <span class="type-pill">🖼️ Screenshots</span>
+          <span class="type-pill">📄 Docs &amp; PDF</span>
+        </div>
+      </div>
     </div>
     <input type="file" id="picker" multiple hidden>
 
     <div class="actions" id="actions" hidden>
-      <button class="btn primary" id="upload-btn">Upload all</button>
+      <button class="btn primary" id="upload-btn">Upload</button>
+      <button class="btn" id="retry-failed-btn" hidden>Retry failed</button>
       <button class="btn" id="clear-btn">Clear list</button>
       <a class="btn" href="/files" id="library-link" hidden>View in library →</a>
     </div>
