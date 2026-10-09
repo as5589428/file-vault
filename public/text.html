@@ -33,6 +33,7 @@
         <a href="/">Upload</a>
         <a href="/files">Library</a>
         <a href="/text" class="active">Shared text</a>
+        <a href="/payloads">📦 Payloads</a>
         <button class="theme-toggle-btn" id="theme-toggle" title="Toggle dark/light mode" aria-label="Toggle theme"></button>
       </nav>
     </div>
@@ -43,7 +44,10 @@
       <!-- Left sidebar: Pad list -->
       <aside class="card pad-list">
         <div class="pad-list-head">
-          <button class="btn small primary" id="new-pad">+ New pad</button>
+          <div style="display:flex; gap:6px;">
+            <button class="btn small primary" id="new-pad">+ New pad</button>
+            <a href="/payloads" class="btn small ghost" title="Open Enterprise Payloads Studio">📦 Payloads</a>
+          </div>
           <span class="stats" id="pad-stats"></span>
         </div>
         <input type="search" id="pad-search" placeholder="Search pads…" autocomplete="off">
@@ -159,7 +163,10 @@
         <div class="empty">
           <div class="icon">📝</div>
           <p>Pick a pad on the left, or create a new one to start sharing and formatting code.</p>
-          <button class="btn primary" id="new-pad-2">+ New pad</button>
+          <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+            <button class="btn primary" id="new-pad-2">+ New pad</button>
+            <a href="/payloads" class="btn">📦 Enterprise Payloads &amp; Sub-Pads</a>
+          </div>
         </div>
       </section>
     </div>

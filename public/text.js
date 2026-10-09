@@ -797,14 +797,14 @@ function toggleSearchBar(show) {
   if (visible) {
     findInput.focus();
     findInput.select();
-    performFind();
+    performFind(false);
   } else {
     editorEl.focus();
     clearFindHighlights();
   }
 }
 
-function performFind() {
+function performFind(focusEditor = false) {
   const query = findInput.value;
   if (!query) {
     findCount.textContent = '0 of 0';
@@ -829,33 +829,35 @@ function performFind() {
     if (state.currentFindIndex < 0 || state.currentFindIndex >= matches.length) {
       state.currentFindIndex = 0;
     }
-    jumpToMatch(state.currentFindIndex);
+    jumpToMatch(state.currentFindIndex, focusEditor);
   } else {
     state.currentFindIndex = -1;
     findCount.textContent = '0 of 0';
   }
 }
 
-function jumpToMatch(index) {
+function jumpToMatch(index, focusEditor = false) {
   if (index < 0 || index >= state.findMatches.length) return;
   state.currentFindIndex = index;
   const match = state.findMatches[index];
 
-  editorEl.focus();
+  if (focusEditor) {
+    editorEl.focus();
+  }
   editorEl.setSelectionRange(match.start, match.end);
   findCount.textContent = `${index + 1} of ${state.findMatches.length}`;
 }
 
-function findNext() {
+function findNext(focusEditor = false) {
   if (!state.findMatches.length) return;
   const next = (state.currentFindIndex + 1) % state.findMatches.length;
-  jumpToMatch(next);
+  jumpToMatch(next, focusEditor);
 }
 
-function findPrev() {
+function findPrev(focusEditor = false) {
   if (!state.findMatches.length) return;
   const prev = (state.currentFindIndex - 1 + state.findMatches.length) % state.findMatches.length;
-  jumpToMatch(prev);
+  jumpToMatch(prev, focusEditor);
 }
 
 function clearFindHighlights() {
@@ -1118,22 +1120,22 @@ langSelect?.addEventListener('change', () => {
 searchToggleBtn?.addEventListener('click', () => toggleSearchBar());
 findCloseBtn?.addEventListener('click', () => toggleSearchBar(false));
 
-findInput?.addEventListener('input', performFind);
+findInput?.addEventListener('input', () => performFind(false));
 findInput?.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
-    if (e.shiftKey) findPrev();
-    else findNext();
+    if (e.shiftKey) findPrev(false);
+    else findNext(false);
   }
 });
 
-findNextBtn?.addEventListener('click', findNext);
-findPrevBtn?.addEventListener('click', findPrev);
+findNextBtn?.addEventListener('click', () => findNext(false));
+findPrevBtn?.addEventListener('click', () => findPrev(false));
 
 findCaseBtn?.addEventListener('click', () => {
   state.matchCase = !state.matchCase;
   findCaseBtn.classList.toggle('active', state.matchCase);
-  performFind();
+  performFind(false);
 });
 
 window.addEventListener('hashchange', () => {

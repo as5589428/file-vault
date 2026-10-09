@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Enterprise Payload Hub &amp; Sub-Pads · File Vault</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" href="/logo.png">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" class="brand" title="File Vault">
+        <img src="/logo.png" alt="File Vault" class="brand-logo">
+      </a>
+      <div class="online-users-badge" id="online-users-badge" title="Active users connected to File Vault">
+        <span class="online-indicator-dot"></span>
+        <span class="online-count-val" id="online-users-count">1</span>
+        <span class="online-users-label" id="online-users-label">online</span>
+      </div>
+      <div class="session-timer" id="session-timer" title="Active session duration in this tab">
+        <span class="timer-pulse"></span> ⏱️ <span id="session-timer-text">00:00:00</span>
+      </div>
+      <div class="storage-meter" id="storage-meter" hidden>
+        <div class="storage-bar" id="storage-bar" role="progressbar"
+             aria-valuemin="0" aria-valuemax="100" aria-label="Storage used">
+          <span class="seg other" id="storage-other"></span>
+          <span class="seg vault" id="storage-vault"></span>
+        </div>
+        <span class="storage-label" id="storage-label"></span>
+      </div>
+      <nav>
+        <a href="/">Upload</a>
+        <a href="/files">Library</a>
+        <a href="/text">Shared text</a>
+        <a href="/payloads" class="active">📦 Payloads</a>
+        <button class="theme-toggle-btn" id="theme-toggle" title="Toggle dark/light mode" aria-label="Toggle theme"></button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wide">
+    <div class="payloads-layout">
+      <!-- Left sidebar: Payloads list & Filters -->
+      <aside class="card payloads-sidebar">
+        <div class="payloads-sidebar-head">
+          <div class="sidebar-head-title">
+            <h2>📦 Payload Vault</h2>
+            <span class="stats" id="payload-stats">0 payloads</span>
+          </div>
+          <button class="btn small primary" id="btn-new-payload">+ New Payload</button>
+        </div>
+
+        <!-- Search box -->
+        <div class="payload-search-wrap">
+          <span class="search-icon">🔍</span>
+          <input type="search" id="payload-search" placeholder="Search payloads or sub-pads…" autocomplete="off">
+        </div>
+
+        <!-- Region Filter Chips -->
+        <div class="filter-section">
+          <div class="filter-label">🌍 Region</div>
+          <div class="region-chips" id="region-chips">
+            <button class="chip active" data-region="all">All</button>
+            <button class="chip" data-region="APAC">APAC</button>
+            <button class="chip" data-region="EMEA">EMEA</button>
+            <button class="chip" data-region="NA">NA</button>
+            <button class="chip" data-region="LATAM">LATAM</button>
+            <button class="chip" data-region="Global">Global</button>
+          </div>
+        </div>
+
+        <!-- ERP System Filter -->
+        <div class="filter-section">
+          <div class="filter-label">🏢 Target ERP / System</div>
+          <select id="erp-filter" class="erp-select">
+            <option value="all">All ERP Systems</option>
+            <option value="USROTC">USROTC (Order to Cash)</option>
+            <option value="JDE">JDE (EnterpriseOne)</option>
+            <option value="SAP">SAP (S/4HANA / IDoc)</option>
+            <option value="Oracle Cloud ERP">Oracle Cloud ERP</option>
+            <option value="NetSuite">NetSuite SuiteTalk</option>
+            <option value="Salesforce">Salesforce / MuleSoft</option>
+            <option value="Custom">Custom / Other</option>
+          </select>
+        </div>
+
+        <!-- Payloads List -->
+        <ul class="payload-list-items" id="payload-items"></ul>
+
+        <div class="empty small" id="payload-empty" hidden>
+          <p>No payloads match your filter.</p>
+        </div>
+
+        <!-- Sidebar footer: Enterprise Starters & API Catalog -->
+        <div class="sidebar-templates-box">
+          <div class="templates-box-title">⚡ Quick Starters</div>
+          <div class="template-quick-links" id="template-quick-links">
+            <button class="btn-quick-tpl" data-tpl="usrotc-order-to-cash">💼 USROTC (OTC) Suite</button>
+            <button class="btn-quick-tpl" data-tpl="jde-soldto-order">🏢 JDE Sold-To Suite</button>
+            <button class="btn-quick-tpl" data-tpl="sap-s4hana-idoc">🔷 SAP IDoc &amp; BAPI</button>
+            <button class="btn-quick-tpl" data-tpl="oracle-fusion-cloud-rest">🔴 Oracle Fusion REST</button>
+            <button class="btn-quick-tpl" data-tpl="netsuite-suitetalk-rest">☁️ NetSuite SuiteTalk</button>
+            <button class="btn-quick-tpl" data-tpl="salesforce-composite-rest">⚡ Salesforce Graph</button>
+          </div>
+        </div>
+
+        <div class="sidebar-templates-box">
+          <div class="templates-box-title">📚 Top Portal APIs</div>
+          <div class="template-quick-links" id="api-quick-links">
+            <button class="btn-quick-tpl" data-api="portal-place-order">📦 portal-place-order</button>
+            <button class="btn-quick-tpl" data-api="portal-stock-price">📊 portal-stock-price</button>
+            <button class="btn-quick-tpl" data-api="portal-soldto-dropdown">👥 portal-soldto-dropdown</button>
+            <button class="btn-quick-tpl" data-api="portal-get-cart">🛒 portal-get-cart</button>
+            <button class="btn-quick-tpl" data-api="portal-order-list">📑 portal-order-list</button>
+            <button class="btn-quick-tpl" data-api="portal-sso">🔐 portal-sso</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Workspace -->
+      <section class="card payload-workspace" id="payload-workspace" hidden>
+        <!-- Top Payload Master Header -->
+        <div class="workspace-header">
+          <div class="workspace-meta-left">
+            <div class="payload-title-row">
+              <input type="text" id="ws-payload-name" class="payload-name-input" placeholder="Payload Name" maxlength="100">
+              <span class="badge erp-badge" id="ws-erp-badge">JDE</span>
+              <span class="badge region-badge" id="ws-region-badge">APAC</span>
+              <span class="badge cat-badge" id="ws-cat-badge">Order Processing</span>
+            </div>
+            <p class="payload-desc-text" id="ws-payload-desc">Manage sub-pads, sample envelopes, and request/response payloads.</p>
+          </div>
+          <div class="workspace-actions">
+            <button class="btn small" id="btn-edit-meta" title="Edit ERP, Region &amp; Category">⚙️ Config</button>
+            <button class="btn small" id="btn-export-bundle" title="Export entire payload bundle as JSON">📥 Export</button>
+            <button class="btn small danger" id="btn-delete-payload" title="Delete entire payload bundle">Delete</button>
+          </div>
+        </div>
+
+        <!-- Sub-Pads Tab Strip -->
+        <div class="subpads-container">
+          <div class="subpads-tabstrip-row">
+            <div class="subpads-tabs" id="subpads-tabs">
+              <!-- Dynamically populated sub-pad tabs -->
+            </div>
+            <button class="btn small primary subpad-add-btn" id="btn-add-subpad" title="Add a new sub-pad / payload section">+ Sub-Pad</button>
+          </div>
+
+          <!-- Active Sub-Pad Toolbar -->
+          <div class="subpad-toolbar">
+            <div class="subpad-toolbar-left">
+              <input type="text" id="active-subpad-name" class="subpad-name-field" placeholder="Sub-Pad Name">
+              <select id="active-subpad-format" class="format-select">
+                <option value="json">JSON</option>
+                <option value="xml">XML / SOAP</option>
+                <option value="yaml">YAML</option>
+                <option value="javascript">JavaScript</option>
+                <option value="text">Plain Text</option>
+              </select>
+              <span class="validation-pill" id="validation-pill">✓ Valid JSON</span>
+            </div>
+            <div class="subpad-toolbar-right">
+              <button class="btn small" id="btn-format-subpad" title="Format code or prettify JSON (Shift+Alt+F)">✨ Format</button>
+              <button class="btn small" id="btn-minify-subpad" title="Minify JSON / XML">🗜️ Minify</button>
+              <button class="btn small" id="btn-copy-subpad" title="Copy payload content">📋 Copy</button>
+              <button class="btn small ghost" id="btn-variables-toggle" title="Test with dynamic variables">🏷️ Variables</button>
+              <button class="btn small accent" id="btn-send-to-shared-pad" title="Open this payload in Live Shared Text Pad">🚀 Open in Shared Pad</button>
+              <button class="btn small icon-only danger-ghost" id="btn-delete-subpad" title="Delete this sub-pad">✕</button>
+            </div>
+          </div>
+
+          <!-- Dynamic Variables Bar (collapsible) -->
+          <div class="variables-panel" id="variables-panel" hidden>
+            <div class="variables-panel-header">
+              <span class="var-title">🏷️ Live Variable Parameterization &amp; Evaluator</span>
+              <span class="var-hint">Use <code>{{variableName}}</code> in your payload text to inject values</span>
+              <button class="btn small ghost" id="btn-close-variables">Close</button>
+            </div>
+            <div class="variables-grid">
+              <div class="var-input-group">
+                <label for="var-soldto">{{soldTo}}</label>
+                <input type="text" id="var-soldto" value="4321987" placeholder="e.g. 4321987">
+              </div>
+              <div class="var-input-group">
+                <label for="var-region">{{region}}</label>
+                <input type="text" id="var-region" value="APAC" placeholder="e.g. APAC">
+              </div>
+              <div class="var-input-group">
+                <label for="var-orderid">{{orderId}}</label>
+                <input type="text" id="var-orderid" value="SO-2026-8801" placeholder="e.g. SO-2026-8801">
+              </div>
+              <div class="var-input-group">
+                <label for="var-date">{{date}}</label>
+                <input type="text" id="var-date" value="2026-10-09" placeholder="YYYY-MM-DD">
+              </div>
+            </div>
+            <div class="variables-actions">
+              <button class="btn small primary" id="btn-copy-evaluated">📋 Copy Evaluated Payload</button>
+              <button class="btn small" id="btn-view-evaluated">👁️ Preview Evaluated</button>
+            </div>
+          </div>
+
+          <!-- Code / Payload Editor Surface -->
+          <div class="payload-editor-container">
+            <pre class="gutter" id="subpad-gutter" aria-hidden="true">1</pre>
+            <div class="editor-body-wrap">
+              <pre class="editor-highlight" id="subpad-highlight" aria-hidden="true"><code id="subpad-highlight-code"></code></pre>
+              <textarea id="subpad-editor" spellcheck="false" autocomplete="off" autocapitalize="off"
+                        wrap="off" placeholder="Write or paste your payload data here (JSON, XML, EDI, etc.)…" aria-label="Payload Content"></textarea>
+            </div>
+          </div>
+
+          <!-- Footer Status Bar -->
+          <div class="editor-status-bar">
+            <div class="status-left">
+              <span class="pill success" id="status-pill">● Saved</span>
+              <span class="muted-text" id="subpad-saved-at"></span>
+            </div>
+            <div class="status-right">
+              <span class="counter" id="subpad-counter">0 lines · 0 chars</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Empty State Placeholder -->
+      <section class="card payload-placeholder" id="payload-placeholder">
+        <div class="empty">
+          <div class="icon">📦</div>
+          <h2>Enterprise Payload Studio</h2>
+          <p>Organize, generate, and divide complex integration payloads by <strong>Region</strong> and <strong>ERP System</strong> with isolated <strong>Sub-Pads</strong>.</p>
+          <div class="placeholder-actions">
+            <button class="btn primary" id="btn-create-first-payload">+ Create New Payload</button>
+            <button class="btn" id="btn-load-jde-starter">🏢 Load JDE Sold-To Suite</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Create / Edit Payload Modal -->
+  <div class="modal-backdrop" id="modal-payload-config" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title">Create New Enterprise Payload</h3>
+        <button class="btn-close-modal" id="btn-modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="cfg-api-select">Select Portal API or Custom</label>
+          <select id="cfg-api-select">
+            <option value="">-- Choose from Standard Portal APIs or Custom --</option>
+            <optgroup label="A. Orders &amp; Deliveries">
+              <option value="portal-order-list">portal-order-list</option>
+              <option value="portal-order-details">portal-order-details</option>
+              <option value="portal-recent-order">portal-recent-order</option>
+              <option value="portal-delivery-list">portal-delivery-list</option>
+              <option value="portal-delivery-details">portal-delivery-details</option>
+              <option value="portal-invoice-list">portal-invoice-list</option>
+              <option value="portal-place-order">portal-place-order</option>
+              <option value="portal-place-consignment-invoice-order">portal-place-consignment-invoice-order</option>
+              <option value="portal-place-replenishment-invoice-order">portal-place-replenishment-invoice-order</option>
+            </optgroup>
+            <optgroup label="B. Products, Stock &amp; Pricing">
+              <option value="portal-product-search">portal-product-search</option>
+              <option value="portal-product-list">portal-product-list</option>
+              <option value="portal-product-details">portal-product-details</option>
+              <option value="portal-stock-price">portal-stock-price (Price &amp; Availability / Order Simulation)</option>
+              <option value="portal-price-history">portal-price-history</option>
+              <option value="portal-price-history-details">portal-price-history-details</option>
+              <option value="portal-price-download">portal-price-download</option>
+              <option value="portal-price-enquiry-download">portal-price-enquiry-download</option>
+              <option value="portal-stock-price-download">portal-stock-price-download</option>
+              <option value="portal-jde-lot-number">portal-jde-lot-number</option>
+            </optgroup>
+            <optgroup label="C. Cart &amp; Wishlist">
+              <option value="portal-get-cart">portal-get-cart</option>
+              <option value="portal-cart-and-orders">portal-cart-and-orders</option>
+              <option value="portal-delete-cart">portal-delete-cart</option>
+              <option value="portal-cart-audit">portal-cart-audit</option>
+              <option value="portal-get-wishlist">portal-get-wishlist</option>
+              <option value="portal-wishlist">portal-wishlist</option>
+            </optgroup>
+            <optgroup label="D. Customers &amp; Accounts">
+              <option value="portal-soldto-dropdown">portal-soldto-dropdown</option>
+              <option value="portal-customer-list">portal-customer-list</option>
+              <option value="portal-customer-details">portal-customer-details</option>
+            </optgroup>
+            <optgroup label="E. Templates">
+              <option value="portal-list-cart-templates">portal-list-cart-templates</option>
+              <option value="portal-get-cart-template">portal-get-cart-template</option>
+              <option value="portal-save-cart-template">portal-save-cart-template</option>
+              <option value="portal-edit-template">portal-edit-template</option>
+              <option value="portal-delete-template">portal-delete-template</option>
+              <option value="portal-template-list">portal-template-list</option>
+              <option value="portal-template-detail">portal-template-detail</option>
+            </optgroup>
+            <optgroup label="F. Localization, Config &amp; Authentication">
+              <option value="portal-get-country-language">portal-get-country-language</option>
+              <option value="portal-language-translations">portal-language-translations</option>
+              <option value="portal-sso">portal-sso</option>
+              <option value="post-login">post-login</option>
+              <option value="get-password-api-token-generation">get-password-api-token-generation</option>
+              <option value="get-password-api-token-validation">get-password-api-token-validation</option>
+              <option value="portal-file-upload">portal-file-upload</option>
+            </optgroup>
+            <option value="CUSTOM">+ Custom API Name (Type below)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="cfg-payload-name">Payload / API Name *</label>
+          <input type="text" id="cfg-payload-name" placeholder="e.g. portal-stock-price or custom API name" required autocomplete="off">
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="cfg-region">Region *</label>
+            <select id="cfg-region">
+              <option value="APAC">APAC (Asia-Pacific)</option>
+              <option value="EMEA">EMEA (Europe, Middle East, Africa)</option>
+              <option value="NA">NA (North America)</option>
+              <option value="LATAM">LATAM (Latin America)</option>
+              <option value="Global">Global / Default</option>
+              <option value="CUSTOM">+ Custom Region</option>
+            </select>
+            <input type="text" id="cfg-region-custom" placeholder="Enter custom region name" hidden style="margin-top:6px;">
+          </div>
+          <div class="form-group">
+            <label for="cfg-erp">Target ERP / System *</label>
+            <select id="cfg-erp">
+              <option value="USROTC">USROTC (Order to Cash / OTC)</option>
+              <option value="JDE">JDE (JD Edwards EnterpriseOne)</option>
+              <option value="SAP">SAP (S/4HANA / ECC / IDoc)</option>
+              <option value="Oracle Cloud ERP">Oracle Cloud ERP / Fusion</option>
+              <option value="NetSuite">NetSuite SuiteTalk</option>
+              <option value="Salesforce">Salesforce / MuleSoft</option>
+              <option value="Dynamics 365">Microsoft Dynamics 365</option>
+              <option value="CUSTOM">+ Custom ERP / System</option>
+            </select>
+            <input type="text" id="cfg-erp-custom" placeholder="Enter ERP or System name" hidden style="margin-top:6px;">
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="cfg-category">Category / Domain</label>
+          <input type="text" id="cfg-category" placeholder="e.g. Order Processing, Sold-To Master, Inventory">
+        </div>
+        <div class="form-group">
+          <label for="cfg-description">Description / Integration Notes</label>
+          <textarea id="cfg-description" rows="2" placeholder="Brief note about the payload purpose, endpoint, or auth details..."></textarea>
+        </div>
+        <div class="form-group" id="cfg-starter-group">
+          <label for="cfg-template-select">Optional Starter Template</label>
+          <select id="cfg-template-select">
+            <option value="blank">⚡ Blank Payload (2 Sub-Pads: Request &amp; Response)</option>
+            <option value="usrotc-order-to-cash">💼 USROTC Order to Cash Suite (4 Sub-Pads)</option>
+            <option value="jde-soldto-order">🏢 JDE Sold-To &amp; Order Master (5 Sub-Pads)</option>
+            <option value="sap-s4hana-idoc">🔷 SAP IDoc ORDERS05 &amp; BAPI (3 Sub-Pads)</option>
+            <option value="oracle-fusion-cloud-rest">🔴 Oracle Fusion Cloud REST (2 Sub-Pads)</option>
+            <option value="netsuite-suitetalk-rest">☁️ NetSuite SuiteTalk REST (2 Sub-Pads)</option>
+            <option value="salesforce-composite-rest">⚡ Salesforce Enterprise Composite (2 Sub-Pads)</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn ghost" id="btn-modal-cancel">Cancel</button>
+        <button class="btn primary" id="btn-modal-save">Save Payload</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Preview Evaluated Modal -->
+  <div class="modal-backdrop" id="modal-preview-evaluated" hidden>
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h3>Evaluated Payload Preview</h3>
+        <button class="btn-close-modal" id="btn-preview-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <pre class="evaluated-preview-box" id="evaluated-preview-box"></pre>
+      </div>
+      <div class="modal-footer">
+        <button class="btn primary" id="btn-preview-copy">📋 Copy Evaluated Code</button>
+        <button class="btn" id="btn-preview-dismiss">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="/shared.js"></script>
+  <script src="/code-tools.js"></script>
+  <script src="/payloads.js"></script>
+</body>
+</html>

@@ -28,6 +28,14 @@ export async function connect() {
     { key: { title: 1 } },
   ]);
 
+  // Indexing for enterprise payloads and sub-pads
+  await db.collection('payloads').createIndexes([
+    { key: { updatedAt: -1 } },
+    { key: { region: 1 } },
+    { key: { erp: 1 } },
+    { key: { name: 1 } },
+  ]);
+
   console.log(`[db] connected to ${redactedUri()} -> db "${config.dbName}", bucket "${config.bucketName}"`);
   return db;
 }
@@ -50,6 +58,11 @@ export function getFilesCollection() {
 /** Shared text/code pads — one document per pad. */
 export function getPadsCollection() {
   return getDb().collection(config.padCollection);
+}
+
+/** Enterprise Payloads & Sub-Pads collection */
+export function getPayloadsCollection() {
+  return getDb().collection('payloads');
 }
 
 export async function close() {

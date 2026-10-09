@@ -5,6 +5,7 @@ import { config, redactedUri } from './src/config.js';
 import { connect, close } from './src/db.js';
 import { filesRouter } from './src/routes/files.js';
 import { padsRouter } from './src/routes/pads.js';
+import { payloadsRouter } from './src/routes/payloads.js';
 import { storageRouter } from './src/routes/storage.js';
 import { attachRealtime, closeRealtime, getOnlineCount } from './src/realtime.js';
  
@@ -16,6 +17,7 @@ app.disable('x-powered-by');
 // The pads router brings its own JSON parser because a pad body can be
 // megabytes; mounting it first keeps it clear of the 100 KB default below.
 app.use('/api/pads', padsRouter);
+app.use('/api/payloads', payloadsRouter);
  
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
@@ -40,6 +42,7 @@ app.use('/api/storage', storageRouter);
 app.get('/', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('/files', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'files.html')));
 app.get('/text', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'text.html')));
+app.get('/payloads', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'payloads.html')));
 
 app.use((_req, res) => res.status(404).json({ error: 'Not found.' }));
 
@@ -73,11 +76,12 @@ async function start() {
 
   const listener = app.listen(config.port, () => {
     console.log(`\n  File Vault is running`);
-    console.log(`  Upload  ->  http://localhost:${config.port}/`);
-    console.log(`  Library ->  http://localhost:${config.port}/files`);
-    console.log(`  Shared  ->  http://localhost:${config.port}/text`);
-    console.log(`  Limit   ->  ${config.maxFileSizeMb} MB per file, ${config.maxFilesPerRequest} files per upload`);
-    console.log(`  Pads    ->  ${config.maxPadLines.toLocaleString()} lines max, live over /ws\n`);
+    console.log(`  Upload   ->  http://localhost:${config.port}/`);
+    console.log(`  Library  ->  http://localhost:${config.port}/files`);
+    console.log(`  Shared   ->  http://localhost:${config.port}/text`);
+    console.log(`  Payloads ->  http://localhost:${config.port}/payloads`);
+    console.log(`  Limit    ->  ${config.maxFileSizeMb} MB per file, ${config.maxFilesPerRequest} files per upload`);
+    console.log(`  Pads     ->  ${config.maxPadLines.toLocaleString()} lines max, live over /ws\n`);
   });
 
   // Shares the HTTP port, so realtime works anywhere the site is reachable.
