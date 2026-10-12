@@ -36,6 +36,12 @@ export async function connect() {
     { key: { name: 1 } },
   ]);
 
+  // Indexing for pad version history & audit logs
+  await db.collection('pad_history').createIndexes([
+    { key: { padId: 1, version: -1 } },
+    { key: { createdAt: -1 } },
+  ]);
+
   console.log(`[db] connected to ${redactedUri()} -> db "${config.dbName}", bucket "${config.bucketName}"`);
   return db;
 }
@@ -63,6 +69,11 @@ export function getPadsCollection() {
 /** Enterprise Payloads & Sub-Pads collection */
 export function getPayloadsCollection() {
   return getDb().collection('payloads');
+}
+
+/** Pad Revision History & Audit Logs collection */
+export function getPadHistoryCollection() {
+  return getDb().collection('pad_history');
 }
 
 export async function close() {

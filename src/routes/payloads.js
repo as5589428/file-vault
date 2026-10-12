@@ -735,7 +735,7 @@ payloadsRouter.get('/', wrap(async (req, res) => {
   const [docs, total] = await Promise.all([
     collection
       .find(filter)
-      .sort({ updatedAt: -1, _id: -1 })
+      .sort({ isPinned: -1, updatedAt: -1, _id: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
       .toArray(),
@@ -750,6 +750,8 @@ payloadsRouter.get('/', wrap(async (req, res) => {
       region: doc.region || 'Global',
       category: doc.category || 'General',
       description: doc.description || '',
+      isPinned: Boolean(doc.isPinned),
+      pinnedNote: doc.pinnedNote || '',
       subPadCount: Array.isArray(doc.subPads) ? doc.subPads.length : 0,
       subPadNames: Array.isArray(doc.subPads) ? doc.subPads.map((s) => s.name) : [],
       createdAt: doc.createdAt,
@@ -771,7 +773,7 @@ payloadsRouter.get('/templates', wrap(async (_req, res) => {
 /* ----------------------------------------------------------------- create */
 
 payloadsRouter.post('/', wrap(async (req, res) => {
-  const { templateId, name, erp, region, category, description, subPads } = req.body || {};
+  const { templateId, name, erp, region, category, description, subPads, isPinned, pinnedNote } = req.body || {};
 
   let payloadDoc;
 
@@ -786,6 +788,8 @@ payloadsRouter.post('/', wrap(async (req, res) => {
       region: region?.trim() || tpl.region,
       category: category?.trim() || tpl.category,
       description: description?.trim() || tpl.description,
+      isPinned: Boolean(isPinned),
+      pinnedNote: typeof pinnedNote === 'string' ? pinnedNote.slice(0, 1000) : '',
       subPads: tpl.subPads.map((s, idx) => ({
         id: s.id || `sub_${Date.now()}_${idx}`,
         name: s.name || `Sub-Pad ${idx + 1}`,
@@ -821,6 +825,8 @@ payloadsRouter.post('/', wrap(async (req, res) => {
       region: cleanRegion,
       category: cleanCategory,
       description: cleanDesc,
+      isPinned: Boolean(isPinned),
+      pinnedNote: typeof pinnedNote === 'string' ? pinnedNote.slice(0, 1000) : '',
       subPads: initialSubPads,
       createdAt: now,
       updatedAt: now,
@@ -851,6 +857,8 @@ payloadsRouter.get('/:id', wrap(async (req, res) => {
     region: doc.region,
     category: doc.category,
     description: doc.description || '',
+    isPinned: Boolean(doc.isPinned),
+    pinnedNote: doc.pinnedNote || '',
     subPads: doc.subPads || [],
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
@@ -863,7 +871,7 @@ payloadsRouter.put('/:id', wrap(async (req, res) => {
   const id = parseId(req.params.id);
   if (!id) return res.status(400).json({ error: 'Invalid payload id.' });
 
-  const { name, erp, region, category, description, subPads } = req.body || {};
+  const { name, erp, region, category, description, isPinned, pinnedNote, subPads } = req.body || {};
   const updateFields = {
     updatedAt: new Date(),
   };
@@ -873,6 +881,8 @@ payloadsRouter.put('/:id', wrap(async (req, res) => {
   if (region !== undefined) updateFields.region = (region || '').trim() || 'Global';
   if (category !== undefined) updateFields.category = (category || '').trim() || 'General';
   if (description !== undefined) updateFields.description = (description || '').trim();
+  if (isPinned !== undefined) updateFields.isPinned = Boolean(isPinned);
+  if (pinnedNote !== undefined) updateFields.pinnedNote = String(pinnedNote || '').slice(0, 1000);
 
   if (Array.isArray(subPads)) {
     updateFields.subPads = subPads.map((s, idx) => ({
@@ -899,6 +909,8 @@ payloadsRouter.put('/:id', wrap(async (req, res) => {
     region: doc.region,
     category: doc.category,
     description: doc.description || '',
+    isPinned: Boolean(doc.isPinned),
+    pinnedNote: doc.pinnedNote || '',
     subPads: doc.subPads || [],
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,

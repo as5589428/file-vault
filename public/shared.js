@@ -418,6 +418,149 @@ function initOnlinePresence() {
   }, 12000);
 }
 
+/* ------------------------------------------------ Mandatory User Identity Gate */
+
+const DEFAULT_USER_COLORS = ['#3b82f6', '#a855f7', '#10b981', '#f59e0b', '#f43f5e', '#06b6d4', '#f97316', '#ec4899'];
+
+function getCurrentUser() {
+  const username = (localStorage.getItem('fv_username') || '').trim();
+  const userColor = localStorage.getItem('fv_user_color') || '#3b82f6';
+  return { username, userColor };
+}
+
+function updateTopBarUserBadge(username, userColor) {
+  const badge = document.getElementById('user-profile-badge');
+  if (!badge) return;
+  const nameEl = badge.querySelector('.user-name-text') || document.getElementById('user-name-text');
+  const dotEl = badge.querySelector('.user-avatar-dot') || document.getElementById('user-avatar-dot');
+
+  if (nameEl) nameEl.textContent = username || 'You';
+  if (dotEl) {
+    dotEl.style.backgroundColor = userColor || '#3b82f6';
+    dotEl.style.color = userColor || '#3b82f6';
+  }
+}
+
+function openUserIdentityModal(isMandatory = false) {
+  let modal = document.getElementById('global-user-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'global-user-modal';
+    modal.className = 'modal-backdrop';
+    document.body.appendChild(modal);
+  }
+
+  const { username, userColor } = getCurrentUser();
+  const selectedColor = userColor || DEFAULT_USER_COLORS[0];
+
+  modal.innerHTML = `
+    <div class="modal-card user-gate-modal-card" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3>${isMandatory ? '👋 Welcome to File Vault' : '👤 Edit Display Profile'}</h3>
+        ${!isMandatory ? '<button class="btn-close-modal" id="btn-gate-close">✕</button>' : ''}
+      </div>
+      <div class="modal-body">
+        <p class="modal-subtext">
+          ${isMandatory
+            ? 'Please enter your name / handle to continue. Your name will identify your live edits on shared pads, uploads, and payloads.'
+            : 'Update your display name and avatar color for collaborators.'}
+        </p>
+        <div class="form-group">
+          <label for="input-gate-username">Your Name / Handle *</label>
+          <input type="text" id="input-gate-username" placeholder="e.g. Aman, Alex, DevLead" maxlength="30" autocomplete="name" required value="${escapeHtml(username)}">
+        </div>
+        <div class="form-group">
+          <label>Avatar Color</label>
+          <div class="color-palette-row" id="gate-color-palette">
+            ${DEFAULT_USER_COLORS.map((c) => `
+              <button type="button" class="color-dot-opt${c === selectedColor ? ' active' : ''}" data-color="${c}" style="background:${c}" title="Color ${c}"></button>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        ${!isMandatory ? '<button type="button" class="btn ghost" id="btn-gate-cancel">Cancel</button>' : ''}
+        <button type="button" class="btn primary" id="btn-gate-submit">${isMandatory ? 'Enter File Vault →' : 'Save Changes'}</button>
+      </div>
+    </div>
+  `;
+
+  modal.hidden = false;
+  const input = modal.querySelector('#input-gate-username');
+  const palette = modal.querySelector('#gate-color-palette');
+  const submitBtn = modal.querySelector('#btn-gate-submit');
+  const closeBtn = modal.querySelector('#btn-gate-close');
+  const cancelBtn = modal.querySelector('#btn-gate-cancel');
+
+  let chosenColor = selectedColor;
+
+  palette?.addEventListener('click', (e) => {
+    const dot = e.target.closest('.color-dot-opt');
+    if (!dot) return;
+    palette.querySelectorAll('.color-dot-opt').forEach((d) => d.classList.remove('active'));
+    dot.classList.add('active');
+    chosenColor = dot.dataset.color;
+  });
+
+  function saveAndClose() {
+    const name = (input?.value || '').trim();
+    if (!name || name.length < 2) {
+      toast('Please enter a name with at least 2 characters.', 'warn');
+      input?.focus();
+      return;
+    }
+
+    localStorage.setItem('fv_username', name);
+    localStorage.setItem('fv_user_color', chosenColor);
+
+    updateTopBarUserBadge(name, chosenColor);
+    modal.hidden = true;
+    toast(`Welcome, ${name}!`, 'success');
+
+    window.dispatchEvent(new CustomEvent('fv_user_updated', {
+      detail: { username: name, userColor: chosenColor }
+    }));
+  }
+
+  submitBtn?.addEventListener('click', saveAndClose);
+  input?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      saveAndClose();
+    }
+  });
+
+  if (!isMandatory) {
+    const closeFn = () => { modal.hidden = true; };
+    closeBtn?.addEventListener('click', closeFn);
+    cancelBtn?.addEventListener('click', closeFn);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeFn();
+    });
+  }
+
+  setTimeout(() => {
+    input?.focus();
+    input?.select();
+  }, 100);
+}
+
+function initUserIdentityGate() {
+  const { username, userColor } = getCurrentUser();
+  if (!username) {
+    openUserIdentityModal(true);
+  } else {
+    updateTopBarUserBadge(username, userColor);
+  }
+
+  const badge = document.getElementById('user-profile-badge');
+  if (badge) {
+    badge.addEventListener('click', () => {
+      openUserIdentityModal(false);
+    });
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const theme = document.documentElement.getAttribute('data-theme') || getPreferredTheme();
   updateThemeButton(theme);
@@ -430,4 +573,6 @@ document.addEventListener('DOMContentLoaded', () => {
   initStorageMeter();
   initSessionTimer();
   initOnlinePresence();
+  initUserIdentityGate();
 });
+

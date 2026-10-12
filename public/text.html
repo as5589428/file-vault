@@ -29,6 +29,11 @@
         </div>
         <span class="storage-label" id="storage-label"></span>
       </div>
+      <div class="user-profile-badge" id="user-profile-badge" role="button" tabindex="0" title="Click to change your display name & avatar color">
+        <span class="user-avatar-dot" id="user-avatar-dot"></span>
+        <span class="user-name-text" id="user-name-text">You</span>
+        <span class="user-edit-hint">✎</span>
+      </div>
       <nav>
         <a href="/">Upload</a>
         <a href="/files">Library</a>
@@ -82,12 +87,27 @@
             <input type="text" id="pad-title" class="pad-title" placeholder="Untitled" maxlength="120"
                    aria-label="Pad title">
           </div>
+
+          <!-- Active Collaborators presence bar -->
+          <div class="collaborators-strip" id="collaborators-strip" title="Active users in this pad"></div>
+
           <div class="pad-header-actions">
+            <button class="btn small ghost" id="pin-pad-btn" title="Pin this pad to the top of the sidebar">📌 Pin</button>
+            <button class="btn small" id="history-btn" title="View edit history and who changed what">📜 History</button>
             <button class="btn small" id="copy-pad" title="Copy text (Ctrl/Cmd+C)">📋 Copy</button>
             <a class="btn small" id="download-pad" href="#" download title="Download document">⬇️ Download</a>
             <button class="btn small ghost" id="fullscreen-btn" title="Toggle Fullscreen (F11)">⛶ Fullscreen</button>
             <button class="btn small danger" id="delete-pad" title="Delete pad permanently">Delete</button>
           </div>
+        </div>
+
+        <!-- Pinned Note / Pad Chat Bar -->
+        <div class="pad-pinned-note-bar" id="pad-pinned-note-bar">
+          <div class="pinned-note-icon">📌</div>
+          <div class="pinned-note-content" id="pinned-note-content" title="Click to edit pad memo">
+            <span class="pinned-note-text" id="pinned-note-text">No pinned note. Click to add a memo for collaborators…</span>
+          </div>
+          <button class="btn small ghost icon-only" id="btn-edit-pinned-note" title="Edit pinned note">✎</button>
         </div>
 
         <!-- Editor Controls Toolbar -->
@@ -122,6 +142,12 @@
           </div>
         </div>
 
+        <!-- Typing Indicator Bar -->
+        <div class="typing-indicator-bar" id="typing-indicator-bar" hidden>
+          <span class="typing-dot"></span>
+          <span id="typing-text">Someone is editing…</span>
+        </div>
+
         <!-- Search Bar Overlay (hidden by default) -->
         <div class="editor-search-bar" id="search-bar" hidden>
           <div class="search-input-wrap">
@@ -150,6 +176,7 @@
             <span class="pill" id="conn-pill">Connecting…</span>
             <span class="muted-text" id="viewers"></span>
             <span class="muted-text" id="saved-at"></span>
+            <span class="muted-text last-author-tag" id="last-author-pill"></span>
           </div>
           <div class="status-right">
             <span class="counter" id="cursor-pos">Ln 1, Col 1</span>
@@ -171,6 +198,75 @@
       </section>
     </div>
   </main>
+
+  <!-- User Profile Name Modal -->
+  <div class="modal-backdrop" id="modal-user-profile" hidden>
+    <div class="modal-card" style="max-width: 420px;">
+      <div class="modal-header">
+        <h3>👤 Set Your Display Name</h3>
+        <button class="btn-close-modal" id="btn-profile-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="input-display-name">Your Name / Handle *</label>
+          <input type="text" id="input-display-name" placeholder="e.g. Alex, Sarah, DevLead" maxlength="30" required>
+        </div>
+        <div class="form-group">
+          <label>Avatar Color</label>
+          <div class="color-palette-row" id="user-color-palette">
+            <button class="color-dot-opt active" data-color="#3b82f6" style="background:#3b82f6" title="Blue"></button>
+            <button class="color-dot-opt" data-color="#a855f7" style="background:#a855f7" title="Purple"></button>
+            <button class="color-dot-opt" data-color="#10b981" style="background:#10b981" title="Emerald"></button>
+            <button class="color-dot-opt" data-color="#f59e0b" style="background:#f59e0b" title="Amber"></button>
+            <button class="color-dot-opt" data-color="#f43f5e" style="background:#f43f5e" title="Rose"></button>
+            <button class="color-dot-opt" data-color="#06b6d4" style="background:#06b6d4" title="Cyan"></button>
+            <button class="color-dot-opt" data-color="#f97316" style="background:#f97316" title="Orange"></button>
+            <button class="color-dot-opt" data-color="#ec4899" style="background:#ec4899" title="Pink"></button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn primary" id="btn-profile-save">Save &amp; Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Revision History & Audit Log Modal -->
+  <div class="modal-backdrop" id="modal-history" hidden>
+    <div class="modal-card wide history-modal-card">
+      <div class="modal-header">
+        <div class="history-modal-title">
+          <h3>📜 Version History &amp; Audit Log</h3>
+          <span class="history-pad-name" id="history-pad-name">Pad</span>
+        </div>
+        <button class="btn-close-modal" id="btn-history-close">✕</button>
+      </div>
+      <div class="history-modal-content">
+        <!-- Left: Revisions Timeline -->
+        <div class="history-timeline-panel">
+          <div class="history-timeline-head">
+            <span>Revisions (<span id="history-count">0</span>)</span>
+          </div>
+          <ul class="history-timeline-list" id="history-timeline-list">
+            <!-- Dynamically populated revisions -->
+          </ul>
+        </div>
+        <!-- Right: Snapshot Preview -->
+        <div class="history-preview-panel">
+          <div class="history-preview-head">
+            <div class="history-preview-meta" id="history-preview-meta">
+              <span>Select a version on the left to preview</span>
+            </div>
+            <div class="history-preview-actions" id="history-preview-actions" hidden>
+              <button class="btn small" id="btn-copy-history-snapshot">📋 Copy Snapshot</button>
+              <button class="btn small primary" id="btn-restore-version">⏪ Restore this Version</button>
+            </div>
+          </div>
+          <pre class="history-snapshot-view" id="history-snapshot-view">No version selected</pre>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <div class="toast" id="toast"></div>
   <script src="/shared.js"></script>

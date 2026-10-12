@@ -29,6 +29,11 @@
         </div>
         <span class="storage-label" id="storage-label"></span>
       </div>
+      <div class="user-profile-badge" id="user-profile-badge" role="button" tabindex="0" title="Click to change your display name & avatar color">
+        <span class="user-avatar-dot" id="user-avatar-dot"></span>
+        <span class="user-name-text" id="user-name-text">You</span>
+        <span class="user-edit-hint">✎</span>
+      </div>
       <nav>
         <a href="/">Upload</a>
         <a href="/files">Library</a>
@@ -132,10 +137,20 @@
             <p class="payload-desc-text" id="ws-payload-desc">Manage sub-pads, sample envelopes, and request/response payloads.</p>
           </div>
           <div class="workspace-actions">
+            <button class="btn small ghost" id="btn-pin-payload" title="Pin this payload to top of sidebar">📌 Pin</button>
             <button class="btn small" id="btn-edit-meta" title="Edit ERP, Region &amp; Category">⚙️ Config</button>
             <button class="btn small" id="btn-export-bundle" title="Export entire payload bundle as JSON">📥 Export</button>
             <button class="btn small danger" id="btn-delete-payload" title="Delete entire payload bundle">Delete</button>
           </div>
+        </div>
+
+        <!-- Pinned Note / Memo Bar for Payloads -->
+        <div class="pad-pinned-note-bar" id="payload-pinned-note-bar">
+          <div class="pinned-note-icon">📌</div>
+          <div class="pinned-note-content" id="payload-pinned-note-content" title="Click to edit payload team memo">
+            <span class="pinned-note-text" id="payload-pinned-note-text">No pinned note. Click to add a memo for this payload…</span>
+          </div>
+          <button class="btn small ghost icon-only" id="btn-edit-payload-note" title="Edit pinned memo">✎</button>
         </div>
 
         <!-- Sub-Pads Tab Strip -->
@@ -161,6 +176,7 @@
               <span class="validation-pill" id="validation-pill">✓ Valid JSON</span>
             </div>
             <div class="subpad-toolbar-right">
+              <button class="btn small ghost" id="btn-pin-subpad" title="Pin this sub-pad first">📌 Pin Tab</button>
               <button class="btn small" id="btn-format-subpad" title="Format code or prettify JSON (Shift+Alt+F)">✨ Format</button>
               <button class="btn small" id="btn-minify-subpad" title="Minify JSON / XML">🗜️ Minify</button>
               <button class="btn small" id="btn-copy-subpad" title="Copy payload content">📋 Copy</button>

@@ -19,8 +19,15 @@ const wsRegionBadge = document.getElementById('ws-region-badge');
 const wsCatBadge = document.getElementById('ws-cat-badge');
 const wsDescEl = document.getElementById('ws-payload-desc');
 const btnEditMeta = document.getElementById('btn-edit-meta');
+const btnPinPayload = document.getElementById('btn-pin-payload');
 const btnExportBundle = document.getElementById('btn-export-bundle');
 const btnDeletePayload = document.getElementById('btn-delete-payload');
+
+// Pinned Note / Memo Elements
+const payloadPinnedNoteBar = document.getElementById('payload-pinned-note-bar');
+const payloadPinnedNoteContent = document.getElementById('payload-pinned-note-content');
+const payloadPinnedNoteText = document.getElementById('payload-pinned-note-text');
+const btnEditPayloadNote = document.getElementById('btn-edit-payload-note');
 
 // Sub-Pads Tab Strip & Controls
 const subpadsTabsEl = document.getElementById('subpads-tabs');
@@ -28,6 +35,7 @@ const btnAddSubpad = document.getElementById('btn-add-subpad');
 const activeSubpadNameEl = document.getElementById('active-subpad-name');
 const activeSubpadFormatEl = document.getElementById('active-subpad-format');
 const validationPill = document.getElementById('validation-pill');
+const btnPinSubpad = document.getElementById('btn-pin-subpad');
 const btnFormatSubpad = document.getElementById('btn-format-subpad');
 const btnMinifySubpad = document.getElementById('btn-minify-subpad');
 const btnCopySubpad = document.getElementById('btn-copy-subpad');
@@ -211,26 +219,47 @@ async function loadPayloadsList() {
     }
 
     payloadEmptyEl.hidden = true;
+
+    let localPins = [];
+    try {
+      localPins = JSON.parse(localStorage.getItem('fv_pinned_payloads') || '[]');
+    } catch {}
+
+    payloads.forEach((p) => {
+      p.isPinned = Boolean(p.isPinned || localPins.includes(p.id));
+    });
+
+    // Pinned payloads strictly first, then by date
+    payloads.sort((a, b) => {
+      if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+      return new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0);
+    });
+
     payloadItemsEl.innerHTML = payloads.map((p) => {
       const isActive = p.id === state.activePayloadId;
+      const isPinned = Boolean(p.isPinned);
       const regColor = getRegionColor(p.region);
       const erpColor = getErpColor(p.erp);
       return `
       <li>
-        <button class="payload-list-item${isActive ? ' active' : ''}" data-id="${p.id}">
-          <div class="item-header-row">
-            <span class="payload-item-title">${escapeHtml(p.name)}</span>
-          </div>
-          <div class="payload-badge-strip">
-            <span class="mini-badge" style="color:${erpColor}; border-color:${erpColor}33; background:${erpColor}14">${escapeHtml(p.erp)}</span>
-            <span class="mini-badge" style="color:${regColor}; border-color:${regColor}33; background:${regColor}14">🌍 ${escapeHtml(p.region)}</span>
-            <span class="mini-subpad-count">📑 ${p.subPadCount} sub-pads</span>
-          </div>
-          <div class="payload-item-footer">
-            <span class="payload-cat-label">${escapeHtml(p.category || 'General')}</span>
-            <span class="payload-time-label">${formatTimeAgo(p.updatedAt)}</span>
-          </div>
-        </button>
+        <div class="payload-item-wrap${isActive ? ' active' : ''}${isPinned ? ' is-pinned' : ''}">
+          <button class="payload-list-item${isActive ? ' active' : ''}" data-id="${p.id}">
+            <div class="item-header-row">
+              <span class="payload-item-title">${escapeHtml(p.name)}</span>
+              ${isPinned ? '<span class="payload-pin-badge" title="Pinned to top">📌</span>' : ''}
+            </div>
+            <div class="payload-badge-strip">
+              <span class="mini-badge" style="color:${erpColor}; border-color:${erpColor}33; background:${erpColor}14">${escapeHtml(p.erp)}</span>
+              <span class="mini-badge" style="color:${regColor}; border-color:${regColor}33; background:${regColor}14">🌍 ${escapeHtml(p.region)}</span>
+              <span class="mini-subpad-count">📑 ${p.subPadCount} sub-pads</span>
+            </div>
+            <div class="payload-item-footer">
+              <span class="payload-cat-label">${escapeHtml(p.category || 'General')}</span>
+              <span class="payload-time-label">${formatTimeAgo(p.updatedAt)}</span>
+            </div>
+          </button>
+          <button class="payload-item-pin-btn${isPinned ? ' active' : ''}" data-pin-id="${p.id}" title="${isPinned ? 'Unpin from top' : 'Pin to top'}">${isPinned ? '📍' : '📌'}</button>
+        </div>
       </li>`;
     }).join('');
   } catch (err) {
@@ -249,6 +278,13 @@ async function openPayload(id) {
     state.activePayloadId = id;
     state.activePayload = data;
 
+    // Check local pin
+    let localPins = [];
+    try {
+      localPins = JSON.parse(localStorage.getItem('fv_pinned_payloads') || '[]');
+    } catch {}
+    state.activePayload.isPinned = Boolean(data.isPinned || localPins.includes(id));
+
     // Default to first subpad if available
     if (data.subPads && data.subPads.length > 0) {
       state.activeSubPadId = data.subPads[0].id;
@@ -261,6 +297,102 @@ async function openPayload(id) {
   } catch (err) {
     toast(err.message, 'error');
   }
+}
+
+function updatePayloadPinUI(isPinned, pinnedNote) {
+  if (btnPinPayload) {
+    btnPinPayload.textContent = isPinned ? '📍 Pinned' : '📌 Pin';
+    btnPinPayload.classList.toggle('active', Boolean(isPinned));
+    btnPinPayload.title = isPinned ? 'Unpin this payload from top' : 'Pin this payload to top of sidebar';
+  }
+  if (payloadPinnedNoteText) {
+    if (pinnedNote && pinnedNote.trim()) {
+      payloadPinnedNoteText.textContent = pinnedNote;
+      payloadPinnedNoteText.classList.add('has-content');
+    } else {
+      payloadPinnedNoteText.textContent = 'No pinned note. Click to add a memo for this payload…';
+      payloadPinnedNoteText.classList.remove('has-content');
+    }
+  }
+}
+
+async function togglePinPayload(payloadId) {
+  const targetId = payloadId || state.activePayloadId;
+  if (!targetId) return;
+
+  let localPins = [];
+  try {
+    localPins = JSON.parse(localStorage.getItem('fv_pinned_payloads') || '[]');
+  } catch {}
+
+  const isCurrentlyPinned = localPins.includes(targetId) || (state.activePayload && state.activePayload.id === targetId && state.activePayload.isPinned);
+  const nextPinned = !isCurrentlyPinned;
+
+  if (nextPinned) {
+    if (!localPins.includes(targetId)) localPins.push(targetId);
+  } else {
+    localPins = localPins.filter((id) => id !== targetId);
+  }
+  localStorage.setItem('fv_pinned_payloads', JSON.stringify(localPins));
+
+  if (state.activePayload && state.activePayload.id === targetId) {
+    state.activePayload.isPinned = nextPinned;
+    updatePayloadPinUI(nextPinned, state.activePayload.pinnedNote);
+  }
+
+  try {
+    await fetch(`/api/payloads/${targetId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isPinned: nextPinned }),
+    });
+  } catch {}
+
+  loadPayloadsList();
+  toast(nextPinned ? 'Payload pinned to top 📌' : 'Payload unpinned', 'info');
+}
+
+async function editPayloadPinnedNote() {
+  if (!state.activePayloadId || !state.activePayload) return;
+  const currentNote = state.activePayload.pinnedNote || '';
+  const newNote = prompt('Enter a pinned team memo or note for this payload:', currentNote);
+  if (newNote === null) return;
+
+  const cleanNote = newNote.trim();
+  state.activePayload.pinnedNote = cleanNote;
+  updatePayloadPinUI(state.activePayload.isPinned, cleanNote);
+
+  try {
+    await fetch(`/api/payloads/${state.activePayloadId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pinnedNote: cleanNote }),
+    });
+    toast(cleanNote ? 'Pinned note saved 📌' : 'Pinned note cleared', 'success');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+function togglePinSubPad() {
+  const currentSub = getActiveSubPad();
+  if (!currentSub) return;
+
+  let subPins = [];
+  try {
+    subPins = JSON.parse(localStorage.getItem('fv_pinned_subpads') || '[]');
+  } catch {}
+
+  const isPinned = subPins.includes(currentSub.id);
+  if (isPinned) {
+    subPins = subPins.filter((id) => id !== currentSub.id);
+    toast('Sub-pad tab unpinned', 'info');
+  } else {
+    subPins.push(currentSub.id);
+    toast('Sub-pad tab pinned 📌', 'success');
+  }
+  localStorage.setItem('fv_pinned_subpads', JSON.stringify(subPins));
+  renderSubPadTabs();
 }
 
 function renderWorkspace() {
@@ -291,6 +423,7 @@ function renderWorkspace() {
   wsCatBadge.textContent = p.category || 'General';
   wsDescEl.textContent = p.description || 'Manage sub-pads, sample envelopes, and request/response payloads.';
 
+  updatePayloadPinUI(p.isPinned, p.pinnedNote);
   renderSubPadTabs();
   renderActiveSubPad();
 }
@@ -299,15 +432,37 @@ function renderSubPadTabs() {
   const p = state.activePayload;
   if (!p || !Array.isArray(p.subPads)) return;
 
-  subpadsTabsEl.innerHTML = p.subPads.map((sub, idx) => {
+  let subPins = [];
+  try {
+    subPins = JSON.parse(localStorage.getItem('fv_pinned_subpads') || '[]');
+  } catch {}
+
+  // Sort pinned subpads first
+  const sortedSubPads = [...p.subPads].sort((a, b) => {
+    const aPin = subPins.includes(a.id);
+    const bPin = subPins.includes(b.id);
+    if (aPin !== bPin) return aPin ? -1 : 1;
+    return 0;
+  });
+
+  subpadsTabsEl.innerHTML = sortedSubPads.map((sub, idx) => {
     const isActive = sub.id === state.activeSubPadId;
+    const isPinned = subPins.includes(sub.id);
     const formatIcon = sub.format === 'xml' ? '<>' : (sub.format === 'yaml' ? '📄' : '{ }');
     return `
-    <button class="subpad-tab${isActive ? ' active' : ''}" data-subpad-id="${sub.id}" title="${escapeHtml(sub.name)}">
+    <button class="subpad-tab${isActive ? ' active' : ''}${isPinned ? ' is-pinned' : ''}" data-subpad-id="${sub.id}" title="${escapeHtml(sub.name)}">
       <span class="tab-fmt-icon">${formatIcon}</span>
       <span class="tab-title-text">${escapeHtml(sub.name || `Sub-Pad ${idx + 1}`)}</span>
+      ${isPinned ? '<span class="tab-pin-icon" title="Pinned Tab">📌</span>' : ''}
     </button>`;
   }).join('');
+
+  const currentSub = getActiveSubPad();
+  if (btnPinSubpad && currentSub) {
+    const isCurrentPinned = subPins.includes(currentSub.id);
+    btnPinSubpad.textContent = isCurrentPinned ? '📍 Pinned' : '📌 Pin Tab';
+    btnPinSubpad.classList.toggle('active', isCurrentPinned);
+  }
 }
 
 function getActiveSubPad() {
@@ -816,6 +971,13 @@ searchEl.addEventListener('input', () => {
 
 // Payloads item list click
 payloadItemsEl.addEventListener('click', (e) => {
+  const pinBtn = e.target.closest('[data-pin-id]');
+  if (pinBtn) {
+    e.stopPropagation();
+    e.preventDefault();
+    togglePinPayload(pinBtn.dataset.pinId);
+    return;
+  }
   const item = e.target.closest('[data-id]');
   if (item) openPayload(item.dataset.id);
 });
@@ -887,7 +1049,11 @@ wsNameEl.addEventListener('input', () => {
   queueSave();
 });
 
-// Toolbar buttons
+// Toolbar & Pin buttons
+btnPinPayload?.addEventListener('click', () => togglePinPayload());
+btnEditPayloadNote?.addEventListener('click', editPayloadPinnedNote);
+payloadPinnedNoteContent?.addEventListener('click', editPayloadPinnedNote);
+btnPinSubpad?.addEventListener('click', togglePinSubPad);
 btnFormatSubpad.addEventListener('click', formatCurrentSubPad);
 btnMinifySubpad.addEventListener('click', minifyCurrentSubPad);
 btnCopySubpad.addEventListener('click', () => {

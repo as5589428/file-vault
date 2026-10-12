@@ -1,9 +1,9 @@
 import express from 'express';
 import { config } from '../config.js';
-import { getPadsCollection } from '../db.js';
+import { getPadsCollection, getPadHistoryCollection } from '../db.js';
 import { contentDisposition, wrap } from '../http.js';
 import { cleanTitle, cleanColor, getDeterministicColor, countLines, limitError, padObjectId, toPublicPad } from '../pads.js';
-import { notifyPadDeleted, readPad, writePad, getOnlineCount } from '../realtime.js';
+import { notifyPadDeleted, readPad, writePad, restorePadVersion, getOnlineCount } from '../realtime.js';
 
 export const padsRouter = express.Router();
 
@@ -36,7 +36,7 @@ padsRouter.get('/', wrap(async (req, res) => {
       .find(filter)
       // The body is never needed for a listing and is the expensive field.
       .project({ text: 0 })
-      .sort({ [sortKey]: sortDir, _id: -1 })
+      .sort({ isPinned: -1, [sortKey]: sortDir, _id: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
       .toArray(),
@@ -61,6 +61,10 @@ padsRouter.post('/', wrap(async (req, res) => {
 
   const title = cleanTitle(req.body?.title || 'Untitled');
   const color = cleanColor(req.body?.color) || getDeterministicColor(title);
+  const isPinned = Boolean(req.body?.isPinned);
+  const pinnedNote = typeof req.body?.pinnedNote === 'string' ? req.body.pinnedNote.slice(0, 1000) : '';
+  const author = (req.body?.author || 'Anonymous').slice(0, 32);
+  const userColor = req.body?.userColor || '#3b82f6';
   const now = new Date();
   const doc = {
     title,
@@ -69,6 +73,11 @@ padsRouter.post('/', wrap(async (req, res) => {
     version: 1,
     lines: countLines(text),
     chars: text.length,
+    isPinned,
+    pinnedNote,
+    lastAuthor: author,
+    lastAuthorColor: userColor,
+    lastChangeSummary: 'Initial setup',
     createdAt: now,
     updatedAt: now,
   };
@@ -112,9 +121,9 @@ padsRouter.get('/:id', wrap(async (req, res) => {
 padsRouter.put('/:id', wrap(async (req, res) => {
   if (!padObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid pad id.' });
 
-  const { text, title, color } = req.body || {};
-  if (text === undefined && title === undefined && color === undefined) {
-    return res.status(400).json({ error: 'Nothing to update — send text, title, and/or color.' });
+  const { text, title, color, isPinned, pinnedNote, author, userColor } = req.body || {};
+  if (text === undefined && title === undefined && color === undefined && isPinned === undefined && pinnedNote === undefined) {
+    return res.status(400).json({ error: 'Nothing to update — send text, title, color, isPinned, or pinnedNote.' });
   }
   if (text !== undefined && typeof text !== 'string') {
     return res.status(400).json({ error: 'Text must be a string.' });
@@ -125,7 +134,7 @@ padsRouter.put('/:id', wrap(async (req, res) => {
     return res.status(400).json({ error: 'A text update needs the integer version it is based on.' });
   }
 
-  const result = await writePad(req.params.id, { text, title, color, baseVersion });
+  const result = await writePad(req.params.id, { text, title, color, isPinned, pinnedNote, baseVersion, author, userColor });
   if (result.ok) return res.json(result.pad);
 
   if (result.kind === 'missing') return res.status(404).json({ error: 'Pad not found.' });
@@ -158,6 +167,56 @@ padsRouter.get('/:id/download', wrap(async (req, res) => {
   res.send(pad.text);
 }));
 
+/* ------------------------------------------------------------------ history */
+
+padsRouter.get('/:id/history', wrap(async (req, res) => {
+  const id = padObjectId(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Invalid pad id.' });
+
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
+  const revisions = await getPadHistoryCollection()
+    .find({ padId: id })
+    .sort({ version: -1 })
+    .limit(limit)
+    .toArray();
+
+  res.json({
+    padId: req.params.id,
+    revisions: revisions.map((r) => ({
+      id: r._id.toString(),
+      version: r.version,
+      author: r.author || 'Anonymous',
+      userColor: r.userColor || '#3b82f6',
+      summary: r.summary || `Version ${r.version}`,
+      title: r.title,
+      text: r.text || '',
+      lines: r.lines || 0,
+      chars: r.chars || 0,
+      createdAt: r.createdAt,
+    })),
+  });
+}));
+
+padsRouter.post('/:id/history/restore', wrap(async (req, res) => {
+  const id = padObjectId(req.params.id);
+  if (!id) return res.status(400).json({ error: 'Invalid pad id.' });
+
+  const version = req.body?.version;
+  if (!version || isNaN(Number(version))) {
+    return res.status(400).json({ error: 'Valid version number required.' });
+  }
+
+  const restoredBy = req.body?.username || 'Anonymous';
+  const restoredByColor = req.body?.userColor || '#3b82f6';
+
+  const result = await restorePadVersion(req.params.id, version, restoredBy, restoredByColor);
+  if (!result.ok) {
+    return res.status(400).json({ error: result.error || 'Could not restore that version.' });
+  }
+
+  res.json({ success: true, pad: result.pad });
+}));
+
 /* ------------------------------------------------------------------ delete */
 
 padsRouter.delete('/:id', wrap(async (req, res) => {
@@ -167,8 +226,10 @@ padsRouter.delete('/:id', wrap(async (req, res) => {
   const { deletedCount } = await getPadsCollection().deleteOne({ _id: id });
   if (!deletedCount) return res.status(404).json({ error: 'Pad not found.' });
 
-  // Then evict the in-memory copy. A save queued in between is harmless:
-  // updateOne never upserts, so it cannot resurrect the deleted document.
+  // Also remove history records
+  await getPadHistoryCollection().deleteMany({ padId: id }).catch(() => {});
+
+  // Then evict the in-memory copy.
   notifyPadDeleted(req.params.id);
   res.json({ deleted: true });
 }));

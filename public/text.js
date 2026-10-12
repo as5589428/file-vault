@@ -39,6 +39,40 @@ const padColorBadgeBtn = document.getElementById('pad-color-badge-btn');
 const padColorCurrent = document.getElementById('pad-color-current');
 const padColorDropdown = document.getElementById('pad-color-dropdown');
 
+// User Profile & Collaborator Elements
+const userProfileBadge = document.getElementById('user-profile-badge');
+const userAvatarDot = document.getElementById('user-avatar-dot');
+const userNameText = document.getElementById('user-name-text');
+const modalUserProfile = document.getElementById('modal-user-profile');
+const inputDisplayName = document.getElementById('input-display-name');
+const userColorPalette = document.getElementById('user-color-palette');
+const btnProfileSave = document.getElementById('btn-profile-save');
+const btnProfileClose = document.getElementById('btn-profile-close');
+const collaboratorsStrip = document.getElementById('collaborators-strip');
+const typingIndicatorBar = document.getElementById('typing-indicator-bar');
+const typingText = document.getElementById('typing-text');
+const lastAuthorPill = document.getElementById('last-author-pill');
+
+// Pinning & Pinned Note Elements
+const pinPadBtn = document.getElementById('pin-pad-btn');
+const padPinnedNoteBar = document.getElementById('pad-pinned-note-bar');
+const pinnedNoteContent = document.getElementById('pinned-note-content');
+const pinnedNoteText = document.getElementById('pinned-note-text');
+const btnEditPinnedNote = document.getElementById('btn-edit-pinned-note');
+
+// Revision History Elements
+const historyBtn = document.getElementById('history-btn');
+const modalHistory = document.getElementById('modal-history');
+const btnHistoryClose = document.getElementById('btn-history-close');
+const historyPadName = document.getElementById('history-pad-name');
+const historyCount = document.getElementById('history-count');
+const historyTimelineList = document.getElementById('history-timeline-list');
+const historyPreviewMeta = document.getElementById('history-preview-meta');
+const historyPreviewActions = document.getElementById('history-preview-actions');
+const historySnapshotView = document.getElementById('history-snapshot-view');
+const btnCopyHistorySnapshot = document.getElementById('btn-copy-history-snapshot');
+const btnRestoreVersion = document.getElementById('btn-restore-version');
+
 const PAD_COLOR_HEX = {
   blue: '#3b82f6',
   purple: '#a855f7',
@@ -51,6 +85,8 @@ const PAD_COLOR_HEX = {
   orange: '#f97316',
   teal: '#14b8a6',
 };
+
+const USER_COLORS = ['#3b82f6', '#a855f7', '#10b981', '#f59e0b', '#f43f5e', '#06b6d4', '#f97316', '#ec4899'];
 
 // Search elements
 const searchToggleBtn = document.getElementById('search-toggle-btn');
@@ -78,6 +114,14 @@ const state = {
   /** Last value the editor held that passed the limit check. */
   lastGood: '',
   lastSel: 0,
+  // Pinning & Pinned Note
+  isPinned: false,
+  pinnedNote: '',
+  // User profile
+  username: 'Anonymous',
+  userColor: '#3b82f6',
+  // Active room collaborators
+  roomUsers: [],
   // Developer Editor State
   languageMode: 'auto',
   activeLanguage: 'text',
@@ -89,6 +133,9 @@ const state = {
   findMatches: [],
   currentFindIndex: -1,
   matchCase: false,
+  // Revision history state
+  historyRevisions: [],
+  selectedRevision: null,
 };
 
 /* ---------------------------------------------------------------- utilities */
@@ -313,6 +360,169 @@ function updatePadColorBadge(colorName) {
   }
 }
 
+/* ----------------------------------------------------------- user profile & presence */
+
+function initUserProfile() {
+  let name = localStorage.getItem('fv_username');
+  let color = localStorage.getItem('fv_user_color');
+  if (!name) {
+    name = 'User_' + Math.floor(1000 + Math.random() * 9000);
+    localStorage.setItem('fv_username', name);
+  }
+  if (!color || !/^#[0-9a-f]{6}$/i.test(color)) {
+    color = USER_COLORS[Math.floor(Math.random() * USER_COLORS.length)];
+    localStorage.setItem('fv_user_color', color);
+  }
+  state.username = name;
+  state.userColor = color;
+  updateUserProfileUI();
+}
+
+function updateUserProfileUI() {
+  if (userNameText) userNameText.textContent = state.username;
+  if (userAvatarDot) {
+    userAvatarDot.style.backgroundColor = state.userColor;
+    userAvatarDot.style.color = state.userColor;
+  }
+}
+
+function openUserProfileModal() {
+  if (!modalUserProfile) return;
+  if (inputDisplayName) inputDisplayName.value = state.username;
+
+  // Highlight active color in palette
+  if (userColorPalette) {
+    const dots = userColorPalette.querySelectorAll('.color-dot-opt');
+    dots.forEach((dot) => {
+      dot.classList.toggle('active', dot.dataset.color.toLowerCase() === state.userColor.toLowerCase());
+    });
+  }
+  modalUserProfile.hidden = false;
+  if (inputDisplayName) {
+    inputDisplayName.focus();
+    inputDisplayName.select();
+  }
+}
+
+function closeUserProfileModal() {
+  if (modalUserProfile) modalUserProfile.hidden = true;
+}
+
+function saveUserProfile() {
+  const name = (inputDisplayName?.value || '').trim();
+  if (!name) {
+    toast('Please enter a display name.', 'warn');
+    return;
+  }
+
+  const activeDot = userColorPalette?.querySelector('.color-dot-opt.active');
+  const color = activeDot?.dataset.color || state.userColor;
+
+  state.username = name;
+  state.userColor = color;
+  localStorage.setItem('fv_username', name);
+  localStorage.setItem('fv_user_color', color);
+
+  updateUserProfileUI();
+  closeUserProfileModal();
+  toast(`Profile saved as ${name}`, 'success');
+
+  // Broadcast updated user profile to active WebSocket session
+  if (socketReady()) {
+    ws.send(JSON.stringify({
+      t: 'profile',
+      username: state.username,
+      userColor: state.userColor,
+    }));
+  }
+  // Re-render presence in current room
+  renderCollaborators(state.roomUsers);
+}
+
+function renderCollaborators(users) {
+  if (!collaboratorsStrip) return;
+  state.roomUsers = Array.isArray(users) ? users : [];
+  if (!state.roomUsers.length) {
+    collaboratorsStrip.innerHTML = '';
+    return;
+  }
+
+  collaboratorsStrip.innerHTML = state.roomUsers.map((u) => {
+    const isSelf = u.username === state.username && u.userColor === state.userColor;
+    const name = escapeHtml(u.username) + (isSelf ? ' (You)' : '');
+    const color = u.userColor || '#3b82f6';
+    return `
+      <div class="collaborator-avatar${isSelf ? ' is-self' : ''}" title="${name} in this pad">
+        <span class="avatar-dot" style="background-color: ${color}"></span>
+        <span>${name}</span>
+      </div>
+    `;
+  }).join('');
+}
+
+function updateLastAuthor(author, color, summary) {
+  if (!lastAuthorPill) return;
+  if (!author) {
+    lastAuthorPill.innerHTML = '';
+    return;
+  }
+  const colorHex = color || '#3b82f6';
+  const desc = summary ? ` · ${escapeHtml(summary)}` : '';
+  lastAuthorPill.innerHTML = `
+    <span class="author-dot" style="background-color: ${colorHex}"></span>
+    <span>Last edit by <strong>${escapeHtml(author)}</strong>${desc}</span>
+  `;
+}
+
+/* ------------------------------------------------------------- typing pulses */
+
+let typingBroadcastTimer = null;
+function sendTypingSignal() {
+  if (!socketReady() || !state.padId) return;
+  clearTimeout(typingBroadcastTimer);
+  typingBroadcastTimer = setTimeout(() => {
+    const val = editorEl.value;
+    const selStart = editorEl.selectionStart;
+    const line = (val.slice(0, selStart).match(/\n/g) || []).length + 1;
+    ws.send(JSON.stringify({
+      t: 'typing',
+      padId: state.padId,
+      username: state.username,
+      userColor: state.userColor,
+      line,
+    }));
+  }, 300);
+}
+
+let typingHideTimer = null;
+function showTypingIndicator(user, color, line) {
+  if (!typingIndicatorBar || !typingText) return;
+  clearTimeout(typingHideTimer);
+  const lineInfo = line ? ` (line ${line})` : '';
+  typingText.textContent = `${user} is editing${lineInfo}…`;
+  typingIndicatorBar.hidden = false;
+  typingHideTimer = setTimeout(() => {
+    typingIndicatorBar.hidden = true;
+  }, 2500);
+}
+
+function updatePinUI(isPinned, pinnedNote) {
+  if (pinPadBtn) {
+    pinPadBtn.textContent = isPinned ? '📍 Pinned' : '📌 Pin';
+    pinPadBtn.classList.toggle('active', Boolean(isPinned));
+    pinPadBtn.title = isPinned ? 'Unpin this pad from top' : 'Pin this pad to top of sidebar';
+  }
+  if (pinnedNoteText) {
+    if (pinnedNote && pinnedNote.trim()) {
+      pinnedNoteText.textContent = pinnedNote;
+      pinnedNoteText.classList.add('has-content');
+    } else {
+      pinnedNoteText.textContent = 'No pinned note. Click to add a memo for collaborators…';
+      pinnedNoteText.classList.remove('has-content');
+    }
+  }
+}
+
 /** Take the server's copy as truth, discarding any local attempt. */
 function adoptServer(pad, reason) {
   const hadLocal = state.inflight !== null || editorEl.value !== state.shadow;
@@ -325,10 +535,18 @@ function adoptServer(pad, reason) {
     state.color = pad.color;
     updatePadColorBadge(pad.color);
   }
+  if (pad.isPinned !== undefined) {
+    state.isPinned = Boolean(pad.isPinned);
+  }
+  if (pad.pinnedNote !== undefined) {
+    state.pinnedNote = pad.pinnedNote || '';
+  }
+  updatePinUI(state.isPinned, state.pinnedNote);
 
   if (editorEl.value !== pad.text) putText(pad.text, null);
   if (document.activeElement !== titleEl) titleEl.value = pad.title;
   markSaved(pad.updatedAt);
+  updateLastAuthor(pad.lastAuthor, pad.lastAuthorColor, pad.lastChangeSummary);
 
   if (hadLocal && reason === 'conflict') {
     toast('Someone else edited this first — your last change was replaced.', 'warn');
@@ -356,7 +574,14 @@ function connect() {
     state.mode = 'ws';
     stopPolling();
     setConn('live');
-    if (state.padId) ws.send(JSON.stringify({ t: 'join', padId: state.padId }));
+    if (state.padId) {
+      ws.send(JSON.stringify({
+        t: 'join',
+        padId: state.padId,
+        username: state.username,
+        userColor: state.userColor,
+      }));
+    }
   };
 
   ws.onmessage = (event) => {
@@ -407,6 +632,7 @@ function handleMessage(msg) {
   switch (msg.t) {
     case 'state':
       state.viewers = msg.viewers ?? state.viewers;
+      if (msg.users) renderCollaborators(msg.users);
       adoptServer(msg.pad, msg.reason);
       setConn('live');
       break;
@@ -416,11 +642,13 @@ function handleMessage(msg) {
       state.shadow = state.inflight ?? state.shadow;
       state.inflight = null;
       markSaved(msg.updatedAt);
+      if (msg.lastAuthor) updateLastAuthor(msg.lastAuthor, msg.lastAuthorColor, 'Saved');
       if (editorEl.value !== state.shadow) sendEdit();
       else maybeResync();
       break;
 
     case 'edit':
+      updateLastAuthor(msg.username, msg.userColor, msg.changeSummary);
       if (state.inflight !== null || editorEl.value !== state.shadow) {
         state.stale = true;
         break;
@@ -431,8 +659,13 @@ function handleMessage(msg) {
       markSaved(msg.updatedAt);
       break;
 
+    case 'typing':
+      showTypingIndicator(msg.username, msg.userColor, msg.line);
+      break;
+
     case 'presence':
       state.viewers = msg.viewers;
+      if (msg.users) renderCollaborators(msg.users);
       if (socketReady()) setConn('live');
       break;
 
@@ -444,6 +677,14 @@ function handleMessage(msg) {
         state.color = msg.color;
         updatePadColorBadge(msg.color);
       }
+      if (msg.isPinned !== undefined) {
+        state.isPinned = Boolean(msg.isPinned);
+      }
+      if (msg.pinnedNote !== undefined) {
+        state.pinnedNote = msg.pinnedNote || '';
+      }
+      updatePinUI(state.isPinned, state.pinnedNote);
+      if (msg.lastAuthor) updateLastAuthor(msg.lastAuthor, msg.lastAuthorColor, 'Updated settings');
       if (msg.version) state.version = msg.version;
       loadList();
       break;
@@ -474,7 +715,12 @@ let sendTimer = null;
 function requestResync() {
   if (!socketReady() || !state.padId) return;
   state.stale = false;
-  ws.send(JSON.stringify({ t: 'join', padId: state.padId }));
+  ws.send(JSON.stringify({
+    t: 'join',
+    padId: state.padId,
+    username: state.username,
+    userColor: state.userColor,
+  }));
 }
 
 function maybeResync() {
@@ -500,6 +746,8 @@ function sendEdit() {
     start: edit.start,
     removed: edit.removed,
     inserted: edit.inserted,
+    username: state.username,
+    userColor: state.userColor,
   }));
 }
 
@@ -536,7 +784,12 @@ async function pollTick() {
       const res = await fetch(`/api/pads/${state.padId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, version: state.version }),
+        body: JSON.stringify({
+          text,
+          version: state.version,
+          author: state.username,
+          userColor: state.userColor,
+        }),
       });
       const body = await res.json();
       state.inflight = null;
@@ -545,6 +798,7 @@ async function pollTick() {
         state.version = body.version;
         state.shadow = text;
         markSaved(body.updatedAt);
+        updateLastAuthor(body.lastAuthor, body.lastAuthorColor, body.lastChangeSummary);
       } else if (res.status === 409) {
         adoptServer(body.pad, 'conflict');
       } else if (res.status === 413) {
@@ -586,7 +840,7 @@ async function loadList() {
     const res = await fetch(`/api/pads?${params}`);
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Could not load pads.');
-    pads = data.pads;
+    pads = data.pads || [];
   } catch (err) {
     listEl.innerHTML = '';
     listEmptyEl.hidden = false;
@@ -601,18 +855,38 @@ async function loadList() {
       : '<p>No pads yet.</p>';
   }
 
+  let localPins = [];
+  try {
+    localPins = JSON.parse(localStorage.getItem('fv_pinned_pads') || '[]');
+  } catch {}
+
+  pads.forEach((p) => {
+    p.isPinned = Boolean(p.isPinned || localPins.includes(p.id));
+  });
+
+  // Sort pinned pads strictly first, then by date
+  pads.sort((a, b) => {
+    if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+    return new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0);
+  });
+
   listEl.innerHTML = pads.map((pad) => {
     const colorHex = PAD_COLOR_HEX[pad.color] || '#3b82f6';
     const colorName = pad.color || 'blue';
+    const isPinned = Boolean(pad.isPinned);
     return `
     <li>
-      <button class="pad-item${pad.id === state.padId ? ' active' : ''}" data-id="${pad.id}" style="--pad-color: ${colorHex}">
-        <div class="pad-item-header">
-          <span class="pad-color-dot" style="background-color: ${colorHex}" title="Tag: ${colorName}"></span>
-          <span class="pad-item-title">${escapeHtml(pad.title)}</span>
-        </div>
-        <span class="pad-item-meta">${pad.lines.toLocaleString()} lines · ${timeAgo(pad.updatedAt)}</span>
-      </button>
+      <div class="pad-item-wrap${pad.id === state.padId ? ' active' : ''}${isPinned ? ' is-pinned' : ''}">
+        <button class="pad-item${pad.id === state.padId ? ' active' : ''}" data-id="${pad.id}" style="--pad-color: ${colorHex}">
+          <div class="pad-item-header">
+            <span class="pad-color-dot" style="background-color: ${colorHex}" title="Tag: ${colorName}"></span>
+            <span class="pad-item-title">${escapeHtml(pad.title)}</span>
+            ${isPinned ? '<span class="pad-pin-badge" title="Pinned to top">📌</span>' : ''}
+          </div>
+          <span class="pad-item-meta">${pad.lines.toLocaleString()} lines · ${timeAgo(pad.updatedAt)}</span>
+        </button>
+        <button class="pad-item-pin-btn${isPinned ? ' active' : ''}" data-pin-id="${pad.id}" title="${isPinned ? 'Unpin from top' : 'Pin to top'}">${isPinned ? '📍' : '📌'}</button>
+      </div>
     </li>`;
   }).join('');
 
@@ -631,7 +905,92 @@ async function loadPadStats() {
   } catch { /* decorative */ }
 }
 
-/* ------------------------------------------------------------ pad selection */
+/* ------------------------------------------------------------ pad selection & pinning */
+
+async function togglePinPad(padId) {
+  const targetId = padId || state.padId;
+  if (!targetId) return;
+
+  let localPins = [];
+  try {
+    localPins = JSON.parse(localStorage.getItem('fv_pinned_pads') || '[]');
+  } catch {}
+
+  const isCurrentlyPinned = localPins.includes(targetId) || (targetId === state.padId && state.isPinned);
+  const nextPinned = !isCurrentlyPinned;
+
+  if (nextPinned) {
+    if (!localPins.includes(targetId)) localPins.push(targetId);
+  } else {
+    localPins = localPins.filter((id) => id !== targetId);
+  }
+  localStorage.setItem('fv_pinned_pads', JSON.stringify(localPins));
+
+  if (targetId === state.padId) {
+    state.isPinned = nextPinned;
+    updatePinUI(nextPinned, state.pinnedNote);
+  }
+
+  // Sync with server via WS or PUT
+  if (socketReady() && targetId === state.padId) {
+    ws.send(JSON.stringify({
+      t: 'meta',
+      padId: targetId,
+      isPinned: nextPinned,
+      username: state.username,
+      userColor: state.userColor,
+    }));
+  } else {
+    try {
+      await fetch(`/api/pads/${targetId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          isPinned: nextPinned,
+          author: state.username,
+          userColor: state.userColor,
+        }),
+      });
+    } catch {}
+  }
+
+  loadList();
+  toast(nextPinned ? 'Pad pinned to top 📌' : 'Pad unpinned', 'info');
+}
+
+async function editPinnedNote() {
+  if (!state.padId) return;
+  const currentNote = state.pinnedNote || '';
+  const newNote = prompt('Enter a pinned note or team discussion memo for this pad:', currentNote);
+  if (newNote === null) return; // cancelled
+
+  const cleanNote = newNote.trim();
+  state.pinnedNote = cleanNote;
+  updatePinUI(state.isPinned, cleanNote);
+
+  if (socketReady()) {
+    ws.send(JSON.stringify({
+      t: 'meta',
+      padId: state.padId,
+      pinnedNote: cleanNote,
+      username: state.username,
+      userColor: state.userColor,
+    }));
+  } else {
+    try {
+      await fetch(`/api/pads/${state.padId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pinnedNote: cleanNote,
+          author: state.username,
+          userColor: state.userColor,
+        }),
+      });
+    } catch {}
+  }
+  toast(cleanNote ? 'Pinned note saved 📌' : 'Pinned note cleared', 'success');
+}
 
 async function openPad(id) {
   if (state.padId === id) return;
@@ -665,7 +1024,14 @@ async function openPad(id) {
     toast(err.message, 'error');
   }
 
-  if (socketReady()) ws.send(JSON.stringify({ t: 'join', padId: id }));
+  if (socketReady()) {
+    ws.send(JSON.stringify({
+      t: 'join',
+      padId: id,
+      username: state.username,
+      userColor: state.userColor,
+    }));
+  }
   loadList();
 }
 
@@ -673,6 +1039,13 @@ function closePad() {
   state.padId = null;
   state.inflight = null;
   state.shadow = '';
+  state.roomUsers = [];
+  state.isPinned = false;
+  state.pinnedNote = '';
+  if (collaboratorsStrip) collaboratorsStrip.innerHTML = '';
+  if (typingIndicatorBar) typingIndicatorBar.hidden = true;
+  if (lastAuthorPill) lastAuthorPill.innerHTML = '';
+  updatePinUI(false, '');
   mainEl.hidden = true;
   placeholderEl.hidden = false;
   if (location.hash) location.hash = '';
@@ -683,7 +1056,12 @@ async function createPad() {
     const res = await fetch('/api/pads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: 'Untitled', text: '' }),
+      body: JSON.stringify({
+        title: 'Untitled',
+        text: '',
+        author: state.username,
+        userColor: state.userColor,
+      }),
     });
     const pad = await res.json();
     if (!res.ok) throw new Error(pad.error || 'Could not create pad.');
@@ -865,6 +1243,131 @@ function clearFindHighlights() {
   state.currentFindIndex = -1;
 }
 
+/* ----------------------------------------------------------- Revision History & Audit */
+
+async function openHistoryModal() {
+  if (!state.padId) {
+    toast('Select a pad first to view history.', 'info');
+    return;
+  }
+  if (modalHistory) modalHistory.hidden = false;
+  if (historyPadName) historyPadName.textContent = titleEl.value || 'Untitled';
+  if (historyTimelineList) historyTimelineList.innerHTML = '<li class="muted-text" style="padding:16px; text-align:center;">Loading revisions…</li>';
+  if (historySnapshotView) historySnapshotView.textContent = 'Select a revision on the left to inspect and restore.';
+  if (historyPreviewActions) historyPreviewActions.hidden = true;
+  if (historyPreviewMeta) historyPreviewMeta.innerHTML = '<span>Select a version to inspect</span>';
+  state.selectedRevision = null;
+
+  try {
+    const res = await fetch(`/api/pads/${state.padId}/history`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to load revision history.');
+
+    state.historyRevisions = data.revisions || [];
+    if (historyCount) historyCount.textContent = state.historyRevisions.length;
+    renderHistoryTimeline();
+    if (state.historyRevisions.length > 0) {
+      selectHistoryRevision(state.historyRevisions[0]);
+    }
+  } catch (err) {
+    if (historyTimelineList) {
+      historyTimelineList.innerHTML = `<li class="text-danger" style="padding:16px;">${escapeHtml(err.message)}</li>`;
+    }
+  }
+}
+
+function closeHistoryModal() {
+  if (modalHistory) modalHistory.hidden = true;
+}
+
+function renderHistoryTimeline() {
+  if (!historyTimelineList) return;
+  if (!state.historyRevisions.length) {
+    historyTimelineList.innerHTML = '<li class="muted-text" style="padding:16px; text-align:center;">No recorded revisions yet. Changes are snapshotted automatically.</li>';
+    return;
+  }
+
+  historyTimelineList.innerHTML = state.historyRevisions.map((rev) => {
+    const isSelected = state.selectedRevision && state.selectedRevision.version === rev.version;
+    const authorColor = rev.userColor || '#3b82f6';
+    return `
+      <li class="history-timeline-item${isSelected ? ' active' : ''}" data-version="${rev.version}">
+        <div class="history-item-top">
+          <span class="history-version-badge">v${rev.version}</span>
+          <span class="history-item-author">
+            <span class="avatar-dot" style="background-color: ${authorColor}"></span>
+            <span>${escapeHtml(rev.author)}</span>
+          </span>
+        </div>
+        <div class="history-item-summary">${escapeHtml(rev.summary || `Version ${rev.version}`)}</div>
+        <div class="history-item-meta">
+          <span>${timeAgo(rev.createdAt)}</span>
+          <span>${rev.lines.toLocaleString()} lines · ${formatBytes(rev.chars || 0)}</span>
+        </div>
+      </li>
+    `;
+  }).join('');
+}
+
+function selectHistoryRevision(rev) {
+  state.selectedRevision = rev;
+  renderHistoryTimeline();
+
+  if (historySnapshotView) {
+    historySnapshotView.textContent = rev.text || '';
+  }
+  if (historyPreviewMeta) {
+    const authorColor = rev.userColor || '#3b82f6';
+    historyPreviewMeta.innerHTML = `
+      <span class="history-version-badge">v${rev.version}</span>
+      <span class="history-item-author">
+        <span class="avatar-dot" style="background-color: ${authorColor}"></span>
+        <span>${escapeHtml(rev.author)}</span>
+      </span>
+      <span class="muted-text">· ${timeAgo(rev.createdAt)}</span>
+    `;
+  }
+  if (historyPreviewActions) {
+    historyPreviewActions.hidden = false;
+  }
+}
+
+async function restoreSelectedVersion() {
+  if (!state.padId || !state.selectedRevision) return;
+  const ver = state.selectedRevision.version;
+  const ok = await showConfirmModal({
+    title: `Restore Version ${ver}?`,
+    message: `Are you sure you want to revert this pad to Version ${ver} by ${state.selectedRevision.author}? The current text will be updated and recorded as a new revision for all collaborators.`,
+    confirmText: `Restore v${ver}`,
+  });
+  if (!ok) return;
+
+  try {
+    const res = await fetch(`/api/pads/${state.padId}/history/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        version: ver,
+        username: state.username,
+        userColor: state.userColor,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Restore failed.');
+
+    toast(`Pad successfully restored to Version ${ver}!`, 'success');
+    closeHistoryModal();
+    adoptServer(data.pad, 'restore');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+async function copyHistorySnapshot() {
+  if (!state.selectedRevision) return;
+  await copyToClipboard(state.selectedRevision.text || '', `Copied snapshot (v${state.selectedRevision.version}) to clipboard!`);
+}
+
 /* ------------------------------------------------------------------ events */
 
 editorEl.addEventListener('paste', (e) => {
@@ -887,6 +1390,7 @@ editorEl.addEventListener('input', () => {
   state.lastGood = editorEl.value;
   state.lastSel = editorEl.selectionStart;
   updateMeta();
+  sendTypingSignal();
   scheduleSend();
 });
 
@@ -952,10 +1456,14 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  // Esc -> Close search / exit fullscreen
+  // Esc -> Close search / modals / exit fullscreen
   if (e.key === 'Escape') {
     if (!searchBar.hidden) {
       toggleSearchBar(false);
+    } else if (modalHistory && !modalHistory.hidden) {
+      closeHistoryModal();
+    } else if (modalUserProfile && !modalUserProfile.hidden) {
+      closeUserProfileModal();
     } else if (state.isFullscreen) {
       toggleFullscreen(false);
     }
@@ -971,13 +1479,23 @@ titleEl.addEventListener('input', () => {
     const title = titleEl.value.trim() || 'Untitled';
 
     if (socketReady()) {
-      ws.send(JSON.stringify({ t: 'title', padId: state.padId, title }));
+      ws.send(JSON.stringify({
+        t: 'title',
+        padId: state.padId,
+        title,
+        username: state.username,
+        userColor: state.userColor,
+      }));
     } else {
       try {
         await fetch(`/api/pads/${state.padId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title }),
+          body: JSON.stringify({
+            title,
+            author: state.username,
+            userColor: state.userColor,
+          }),
         });
       } catch {}
     }
@@ -987,6 +1505,12 @@ titleEl.addEventListener('input', () => {
 });
 
 listEl.addEventListener('click', (e) => {
+  const pinBtn = e.target.closest('[data-pin-id]');
+  if (pinBtn) {
+    e.stopPropagation();
+    togglePinPad(pinBtn.dataset.pinId);
+    return;
+  }
   const btn = e.target.closest('[data-id]');
   if (btn) openPad(btn.dataset.id);
 });
@@ -999,6 +1523,27 @@ searchEl.addEventListener('input', () => {
 
 document.getElementById('new-pad').addEventListener('click', createPad);
 document.getElementById('new-pad-2').addEventListener('click', createPad);
+
+// Pad Pinning & Pinned Note Listeners
+pinPadBtn?.addEventListener('click', () => togglePinPad());
+btnEditPinnedNote?.addEventListener('click', editPinnedNote);
+pinnedNoteContent?.addEventListener('click', editPinnedNote);
+
+// Listen to global username updates from shared.js
+window.addEventListener('fv_user_updated', (e) => {
+  if (e.detail?.username) {
+    state.username = e.detail.username;
+    state.userColor = e.detail.userColor || '#3b82f6';
+    updateUserProfileUI();
+    if (socketReady()) {
+      ws.send(JSON.stringify({
+        t: 'profile',
+        username: state.username,
+        userColor: state.userColor,
+      }));
+    }
+  }
+});
 
 // Pad Color Picker Dropdown Events
 padColorBadgeBtn?.addEventListener('click', (e) => {
@@ -1023,19 +1568,69 @@ padColorDropdown?.addEventListener('click', async (e) => {
   updatePadColorBadge(newColor);
 
   if (socketReady()) {
-    ws.send(JSON.stringify({ t: 'color', padId: state.padId, color: newColor }));
+    ws.send(JSON.stringify({
+      t: 'color',
+      padId: state.padId,
+      color: newColor,
+      username: state.username,
+      userColor: state.userColor,
+    }));
   } else {
     try {
       await fetch(`/api/pads/${state.padId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ color: newColor }),
+        body: JSON.stringify({
+          color: newColor,
+          author: state.username,
+          userColor: state.userColor,
+        }),
       });
     } catch {}
   }
   loadList();
   toast(`Pad color set to ${newColor}`, 'success');
 });
+
+// User Profile Event Listeners
+userProfileBadge?.addEventListener('click', openUserProfileModal);
+btnProfileClose?.addEventListener('click', closeUserProfileModal);
+btnProfileSave?.addEventListener('click', saveUserProfile);
+modalUserProfile?.addEventListener('click', (e) => {
+  if (e.target === modalUserProfile) closeUserProfileModal();
+});
+
+inputDisplayName?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    saveUserProfile();
+  }
+});
+
+userColorPalette?.addEventListener('click', (e) => {
+  const dot = e.target.closest('.color-dot-opt');
+  if (!dot) return;
+  userColorPalette.querySelectorAll('.color-dot-opt').forEach((d) => d.classList.remove('active'));
+  dot.classList.add('active');
+});
+
+// Revision History Event Listeners
+historyBtn?.addEventListener('click', openHistoryModal);
+btnHistoryClose?.addEventListener('click', closeHistoryModal);
+modalHistory?.addEventListener('click', (e) => {
+  if (e.target === modalHistory) closeHistoryModal();
+});
+
+historyTimelineList?.addEventListener('click', (e) => {
+  const item = e.target.closest('.history-timeline-item');
+  if (!item) return;
+  const version = Number(item.dataset.version);
+  const rev = state.historyRevisions.find((r) => r.version === version);
+  if (rev) selectHistoryRevision(rev);
+});
+
+btnCopyHistorySnapshot?.addEventListener('click', copyHistorySnapshot);
+btnRestoreVersion?.addEventListener('click', restoreSelectedVersion);
 
 // Copy action
 copyPadBtn.addEventListener('click', async () => {
@@ -1147,6 +1742,8 @@ window.addEventListener('hashchange', () => {
 /* --------------------------------------------------------------- start-up */
 
 async function init() {
+  initUserProfile();
+
   try {
     const res = await fetch('/api/config');
     const cfg = await res.json();
