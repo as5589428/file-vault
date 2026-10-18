@@ -1133,6 +1133,39 @@ document.getElementById('api-quick-links')?.addEventListener('click', (e) => {
   if (btn) openCreateModal('blank', btn.dataset.api);
 });
 
+// Collapsible sidebar template boxes (persisted per user)
+const tplBoxes = Array.from(document.querySelectorAll('.sidebar-templates-box'));
+
+function persistTplBoxState() {
+  const collapsed = tplBoxes
+    .map((box, i) => (box.classList.contains('collapsed') ? i : -1))
+    .filter((i) => i !== -1);
+  localStorage.setItem('fv_collapsed_tpl_boxes', JSON.stringify(collapsed));
+}
+
+tplBoxes.forEach((box) => {
+  const btn = box.querySelector('.templates-box-title');
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    const collapsed = box.classList.toggle('collapsed');
+    btn.setAttribute('aria-expanded', String(!collapsed));
+    persistTplBoxState();
+  });
+});
+
+(function restoreTplBoxState() {
+  let saved = null;
+  const raw = localStorage.getItem('fv_collapsed_tpl_boxes');
+  try { saved = raw === null ? null : JSON.parse(raw); } catch { saved = null; }
+  tplBoxes.forEach((box, i) => {
+    // Collapsed by default so the payload list keeps the space; persists the user's choice
+    const collapsed = saved === null ? true : saved.includes(i);
+    box.classList.toggle('collapsed', collapsed);
+    const btn = box.querySelector('.templates-box-title');
+    if (btn) btn.setAttribute('aria-expanded', String(!collapsed));
+  });
+})();
+
 /* ------------------------------------------------------------- Startup */
 
 async function init() {

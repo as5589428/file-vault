@@ -266,7 +266,7 @@ function render() {
 
   uploadBtn.disabled = uploading || (pendingCount === 0 && errorCount === 0);
   uploadBtn.innerHTML = uploading
-    ? '<span class="fighter-jet">✈️</span> Uploading…'
+    ? '<span class="spinner" aria-hidden="true"></span> Uploading…'
     : (pendingCount + errorCount > 1 ? `Upload ${pendingCount + errorCount} files` : 'Upload all');
 
   if (retryFailedBtn) {
@@ -278,7 +278,7 @@ function render() {
   libraryLink.hidden = doneCount === 0;
 
   const jetBannerHtml = uploading
-    ? `<div class="jet-banner"><span class="fighter-jet">✈️</span> <span class="jet-trail">Speed-uploading chunks into MongoDB GridFS...</span></div>`
+    ? '<div class="loading-banner"><span class="spinner" aria-hidden="true"></span><span>Uploading to GridFS…</span></div>'
     : '';
 
   queueEl.innerHTML = jetBannerHtml + queue.map((item) => {

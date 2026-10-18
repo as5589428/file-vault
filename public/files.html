@@ -19,7 +19,7 @@
         <span class="online-users-label" id="online-users-label">online</span>
       </div>
       <div class="session-timer" id="session-timer" title="Active session duration in this tab">
-        <span class="timer-pulse"></span> ⏱️ <span id="session-timer-text">00:00:00</span>
+        <span class="timer-pulse"></span> <span data-icon="clock"></span> <span id="session-timer-text">00:00:00</span>
       </div>
       <div class="storage-meter" id="storage-meter" hidden>
         <div class="storage-bar" id="storage-bar" role="progressbar"
@@ -36,9 +36,9 @@
       </div>
       <nav>
         <a href="/">Upload</a>
-        <a href="/files" class="active">Library</a>
+        <a href="/files" class="active" aria-current="page">Library</a>
         <a href="/text">Shared text</a>
-        <a href="/payloads">📦 Payloads</a>
+        <a href="/payloads">Payloads</a>
         <button class="theme-toggle-btn" id="theme-toggle" title="Toggle dark/light mode" aria-label="Toggle theme"></button>
       </nav>
     </div>
@@ -51,7 +51,7 @@
     <!-- Toolbar -->
     <div class="toolbar">
       <div class="search-box">
-        <span class="search-icon">🔍</span>
+        <span class="search-icon" data-icon="search"></span>
         <input type="search" id="search" placeholder="Search by file name…" autocomplete="off">
         <span class="search-key-hint">/</span>
       </div>
@@ -64,8 +64,8 @@
         <option value="size:asc">Smallest first</option>
       </select>
       <div class="view-toggle">
-        <button class="view-btn active" id="view-table" title="Table View">☰ List</button>
-        <button class="view-btn" id="view-grid" title="Grid View">☖ Cards</button>
+        <button class="view-btn active" id="view-table" title="Table View"><span data-icon="list"></span> List</button>
+        <button class="view-btn" id="view-grid" title="Grid View"><span data-icon="grid"></span> Cards</button>
       </div>
       <span class="stats" id="stats"></span>
     </div>
@@ -73,11 +73,11 @@
     <!-- Filter Chips -->
     <div class="filter-chips">
       <button class="chip active" data-category="all">All Files</button>
-      <button class="chip" data-category="code">💻 Code &amp; JSON</button>
-      <button class="chip" data-category="document">📄 Documents</button>
-      <button class="chip" data-category="image">🖼️ Images</button>
-      <button class="chip" data-category="media">🎬 Media</button>
-      <button class="chip" data-category="archive">🗜️ Archives</button>
+      <button class="chip" data-category="code"><span data-icon="code"></span> Code &amp; JSON</button>
+      <button class="chip" data-category="document"><span data-icon="file-text"></span> Documents</button>
+      <button class="chip" data-category="image"><span data-icon="image"></span> Images</button>
+      <button class="chip" data-category="media"><span data-icon="film"></span> Media</button>
+      <button class="chip" data-category="archive"><span data-icon="archive"></span> Archives</button>
     </div>
 
     <!-- Batch Selection Bar -->
@@ -111,7 +111,7 @@
 
     <!-- Empty State -->
     <div class="card empty" id="empty" hidden>
-      <div class="icon">🗂️</div>
+      <div class="icon" data-icon="folder"></div>
       <p id="empty-message">No files yet.</p>
       <a class="btn primary" href="/">Upload a file</a>
     </div>
@@ -145,14 +145,14 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn" id="modal-copy-link">📋 Copy Link</button>
-        <a class="btn primary" id="modal-download" href="#" download>⬇️ Download</a>
-        <button class="btn danger" id="modal-delete">🗑️ Delete</button>
+        <button class="btn" id="modal-copy-link"><span data-icon="copy"></span> Copy Link</button>
+        <a class="btn primary" id="modal-download" href="#" download><span data-icon="download"></span> Download</a>
+        <button class="btn danger" id="modal-delete"><span data-icon="trash"></span> Delete</button>
       </div>
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="/shared.js"></script>
   <script src="/files.js"></script>
 </body>

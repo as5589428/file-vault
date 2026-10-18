@@ -1961,7 +1961,7 @@ html, body {
 
 .payloads-layout {
   display: grid;
-  grid-template-columns: 340px 1fr;
+  grid-template-columns: 340px minmax(0, 1fr);
   gap: 20px;
   min-height: calc(100vh - 120px);
   align-items: stretch;
@@ -1973,11 +1973,20 @@ html, body {
   padding: 16px;
   gap: 14px;
   overflow: hidden;
+  min-height: 0;
   height: calc(100vh - 120px);
+  height: calc(100dvh - 120px);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
+}
+
+/* Fixed sections stay put; only the list scrolls */
+.payloads-sidebar-head,
+.payload-search-wrap,
+.filter-section {
+  flex-shrink: 0;
 }
 
 .payloads-sidebar-head {
@@ -2101,7 +2110,9 @@ html, body {
   margin: 0;
   padding: 0;
   overflow-y: auto;
-  flex: 1;
+  flex: 1 1 0;
+  min-height: 60px;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2129,6 +2140,12 @@ html, body {
   gap: 6px;
   transition: all 0.18s ease;
   color: var(--text);
+}
+
+/* Hundreds of payloads: skip rendering rows outside the visible area */
+.payload-list-items li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 92px;
 }
 
 .payload-list-item:hover {
@@ -2187,17 +2204,50 @@ html, body {
 }
 
 .sidebar-templates-box {
+  display: flex;
+  flex-direction: column;
   border-top: 1px solid var(--border-subtle);
   padding-top: 10px;
+  flex-shrink: 1;
+  min-height: 0;
 }
 
 .templates-box-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 2px 4px;
+  background: none;
+  border: none;
+  cursor: pointer;
   font-size: 11px;
   font-weight: 650;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin-bottom: 6px;
+  border-radius: var(--radius-sm);
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.templates-box-title:hover {
+  color: var(--text);
+  background: var(--surface-alt);
+}
+
+.tpl-chevron {
+  font-size: 10px;
+  transition: transform 0.2s ease;
+}
+
+.sidebar-templates-box.collapsed .tpl-chevron {
+  transform: rotate(-90deg);
+}
+
+.sidebar-templates-box.collapsed .template-quick-links {
+  display: none;
 }
 
 .template-quick-links {
@@ -2205,6 +2255,8 @@ html, body {
   flex-direction: column;
   gap: 4px;
   max-height: 140px;
+  min-height: 0;
+  flex: 1 1 auto;
   overflow-y: auto;
 }
 
@@ -2246,7 +2298,9 @@ html, body {
   flex-direction: column;
   padding: 0;
   overflow: hidden;
+  min-width: 0;
   height: calc(100vh - 120px);
+  height: calc(100dvh - 120px);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -2720,6 +2774,7 @@ html, body {
   padding: 60px 24px;
   min-height: 480px;
   height: calc(100vh - 120px);
+  height: calc(100dvh - 120px);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -2901,11 +2956,18 @@ html, body {
 
   .payloads-sidebar {
     height: auto;
-    max-height: 420px;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .payload-list-items {
+    flex: 0 1 auto;
+    max-height: 300px;
   }
 
   .payload-workspace {
     height: calc(100vh - 140px);
+    height: calc(100dvh - 140px);
     min-height: 520px;
   }
 }
@@ -3556,5 +3618,165 @@ html, body {
 .tab-pin-icon {
   font-size: 11px;
   margin-right: 2px;
+}
+
+/* ==========================================================================
+   Polish pass
+   Appended last so it wins over the rules above. Covers the shared chrome:
+   SVG icon sizing, calmer loading states, a topbar that fits smaller screens,
+   visible focus, and reduced-motion support.
+   ========================================================================== */
+
+/* --- Icons ----------------------------------------------------------------- */
+
+.ico {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  vertical-align: -2px;
+}
+
+[data-icon] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.btn .ico { width: 14px; height: 14px; }
+.btn.small .ico { width: 13px; height: 13px; }
+
+.view-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.view-btn .ico { width: 14px; height: 14px; }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chip .ico { width: 13px; height: 13px; }
+
+.search-box .search-icon { display: inline-flex; align-items: center; }
+.search-box .search-icon .ico { width: 15px; height: 15px; }
+
+.session-timer .ico { width: 13px; height: 13px; opacity: 0.75; }
+
+.file-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  color: var(--muted);
+}
+.queue-item .file-icon .ico { width: 22px; height: 22px; }
+.fname .file-icon .ico { width: 18px; height: 18px; }
+.card-item .icon-box .ico { width: 26px; height: 26px; }
+
+.empty .icon { line-height: 1; }
+.empty .icon .ico { width: 38px; height: 38px; opacity: 0.75; }
+
+.dropzone-icon .ico { width: 44px; height: 44px; }
+.drop-pulse-icon .ico { width: 50px; height: 50px; }
+
+/* --- Loading --------------------------------------------------------------- */
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  display: inline-block;
+  flex: none;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  opacity: 0.9;
+  vertical-align: -2px;
+  animation: fv-spin 0.7s linear infinite;
+}
+
+@keyframes fv-spin {
+  to { transform: rotate(360deg); }
+}
+
+.loading-cell {
+  text-align: center;
+  padding: 40px 12px !important;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.loading-cell .spinner { margin-right: 8px; }
+
+.loading-block {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 48px 12px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.loading-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* --- Topbar fit ------------------------------------------------------------ */
+
+.topbar-inner { gap: 12px; }
+
+@media (max-width: 1240px) {
+  .session-timer { display: none; }
+}
+
+@media (max-width: 1040px) {
+  .online-users-label { display: none; }
+  .storage-meter { display: none; }
+}
+
+@media (max-width: 900px) {
+  .topbar-inner {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding: 8px 14px;
+  }
+  nav {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+  nav a { padding: 6px 9px; font-size: 13px; }
+}
+
+/* --- Accessibility --------------------------------------------------------- */
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 

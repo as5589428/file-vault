@@ -19,7 +19,7 @@
         <span class="online-users-label" id="online-users-label">online</span>
       </div>
       <div class="session-timer" id="session-timer" title="Active session duration in this tab">
-        <span class="timer-pulse"></span> ⏱️ <span id="session-timer-text">00:00:00</span>
+        <span class="timer-pulse"></span> <span data-icon="clock"></span> <span id="session-timer-text">00:00:00</span>
       </div>
       <div class="storage-meter" id="storage-meter" hidden>
         <div class="storage-bar" id="storage-bar" role="progressbar"
@@ -38,7 +38,7 @@
         <a href="/">Upload</a>
         <a href="/files">Library</a>
         <a href="/text">Shared text</a>
-        <a href="/payloads" class="active">📦 Payloads</a>
+        <a href="/payloads" class="active" aria-current="page">Payloads</a>
         <button class="theme-toggle-btn" id="theme-toggle" title="Toggle dark/light mode" aria-label="Toggle theme"></button>
       </nav>
     </div>
@@ -50,10 +50,10 @@
       <aside class="card payloads-sidebar">
         <div class="payloads-sidebar-head">
           <div class="sidebar-head-title">
-            <h2>📦 Payload Vault</h2>
+            <h2>Payload Vault</h2>
             <span class="stats" id="payload-stats">0 payloads</span>
           </div>
-          <button class="btn small primary" id="btn-new-payload">+ New Payload</button>
+          <button class="btn small primary" id="btn-new-payload"><span data-icon="plus"></span> New Payload</button>
         </div>
 
         <!-- Search box -->
@@ -98,8 +98,10 @@
         </div>
 
         <!-- Sidebar footer: Enterprise Starters & API Catalog -->
-        <div class="sidebar-templates-box">
-          <div class="templates-box-title">⚡ Quick Starters</div>
+        <div class="sidebar-templates-box collapsed" id="tpl-box-starters">
+          <button type="button" class="templates-box-title" aria-expanded="false">
+            <span>⚡ Quick Starters</span><span class="tpl-chevron">▼</span>
+          </button>
           <div class="template-quick-links" id="template-quick-links">
             <button class="btn-quick-tpl" data-tpl="usrotc-order-to-cash">💼 USROTC (OTC) Suite</button>
             <button class="btn-quick-tpl" data-tpl="jde-soldto-order">🏢 JDE Sold-To Suite</button>
@@ -110,8 +112,10 @@
           </div>
         </div>
 
-        <div class="sidebar-templates-box">
-          <div class="templates-box-title">📚 Top Portal APIs</div>
+        <div class="sidebar-templates-box collapsed" id="tpl-box-apis">
+          <button type="button" class="templates-box-title" aria-expanded="false">
+            <span>📚 Top Portal APIs</span><span class="tpl-chevron">▼</span>
+          </button>
           <div class="template-quick-links" id="api-quick-links">
             <button class="btn-quick-tpl" data-api="portal-place-order">📦 portal-place-order</button>
             <button class="btn-quick-tpl" data-api="portal-stock-price">📊 portal-stock-price</button>

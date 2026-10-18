@@ -19,7 +19,7 @@
         <span class="online-users-label" id="online-users-label">online</span>
       </div>
       <div class="session-timer" id="session-timer" title="Active session duration in this tab">
-        <span class="timer-pulse"></span> ⏱️ <span id="session-timer-text">00:00:00</span>
+        <span class="timer-pulse"></span> <span data-icon="clock"></span> <span id="session-timer-text">00:00:00</span>
       </div>
       <div class="storage-meter" id="storage-meter" hidden>
         <div class="storage-bar" id="storage-bar" role="progressbar"
@@ -37,8 +37,8 @@
       <nav>
         <a href="/">Upload</a>
         <a href="/files">Library</a>
-        <a href="/text" class="active">Shared text</a>
-        <a href="/payloads">📦 Payloads</a>
+        <a href="/text" class="active" aria-current="page">Shared text</a>
+        <a href="/payloads">Payloads</a>
         <button class="theme-toggle-btn" id="theme-toggle" title="Toggle dark/light mode" aria-label="Toggle theme"></button>
       </nav>
     </div>
@@ -50,8 +50,8 @@
       <aside class="card pad-list">
         <div class="pad-list-head">
           <div style="display:flex; gap:6px;">
-            <button class="btn small primary" id="new-pad">+ New pad</button>
-            <a href="/payloads" class="btn small ghost" title="Open Enterprise Payloads Studio">📦 Payloads</a>
+            <button class="btn small primary" id="new-pad"><span data-icon="plus"></span> New pad</button>
+            <a href="/payloads" class="btn small ghost" title="Open Enterprise Payloads Studio"><span data-icon="box"></span> Payloads</a>
           </div>
           <span class="stats" id="pad-stats"></span>
         </div>

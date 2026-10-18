@@ -19,7 +19,7 @@
         <span class="online-users-label" id="online-users-label">online</span>
       </div>
       <div class="session-timer" id="session-timer" title="Active session duration in this tab">
-        <span class="timer-pulse"></span> ⏱️ <span id="session-timer-text">00:00:00</span>
+        <span class="timer-pulse"></span> <span data-icon="clock"></span> <span id="session-timer-text">00:00:00</span>
       </div>
       <div class="storage-meter" id="storage-meter" hidden>
         <div class="storage-bar" id="storage-bar" role="progressbar"
@@ -35,10 +35,10 @@
         <span class="user-edit-hint">✎</span>
       </div>
       <nav>
-        <a href="/" class="active">Upload</a>
+        <a href="/" class="active" aria-current="page">Upload</a>
         <a href="/files">Library</a>
         <a href="/text">Shared text</a>
-        <a href="/payloads">📦 Payloads</a>
+        <a href="/payloads">Payloads</a>
         <button class="theme-toggle-btn" id="theme-toggle" title="Toggle dark/light mode" aria-label="Toggle theme"></button>
       </nav>
     </div>
@@ -46,18 +46,18 @@
 
   <main>
     <h1>Upload files</h1>
-    <p class="subtitle">Fast, reliable file sharing with direct MongoDB GridFS chunk streaming. Bitbucket repositories, screenshots, code &amp; archives supported.</p>
+    <p class="subtitle">Drop in archives, source code, screenshots or documents — they stream straight into MongoDB GridFS.</p>
 
     <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Drop files here or click to browse">
       <div class="dropzone-drag-overlay" id="drag-overlay" hidden>
         <div class="drag-overlay-content">
-          <div class="drop-pulse-icon">📥</div>
+          <div class="drop-pulse-icon" data-icon="download"></div>
           <div class="drop-pulse-title">Drop files here to upload</div>
           <div class="drop-pulse-sub">Single files, archives, code &amp; screenshots</div>
         </div>
       </div>
       <div class="dropzone-content">
-        <div class="dropzone-icon">📤</div>
+        <div class="dropzone-icon" data-icon="upload"></div>
         <div class="dropzone-title">Drag &amp; Drop files here</div>
         <div class="dropzone-divider"><span class="divider-text">or</span></div>
         <div>
@@ -68,12 +68,11 @@
         </div>
         <div class="hint" id="limit-hint">Documents, images, video, archives, source code, JSON — anything.</div>
         <div class="dropzone-tags">
-          <span class="type-pill">⚡ Bitbucket Repos</span>
-          <span class="type-pill">📦 ZIP / TAR</span>
-          <span class="type-pill">💻 JS / TS / Python / Go</span>
-          <span class="type-pill">🔧 JSON / YAML</span>
-          <span class="type-pill">🖼️ Screenshots</span>
-          <span class="type-pill">📄 Docs &amp; PDF</span>
+          <span class="type-pill">ZIP / TAR</span>
+          <span class="type-pill">JS / TS / Python / Go</span>
+          <span class="type-pill">JSON / YAML</span>
+          <span class="type-pill">Screenshots</span>
+          <span class="type-pill">Docs &amp; PDF</span>
         </div>
       </div>
     </div>
@@ -89,7 +88,7 @@
     <div class="queue" id="queue"></div>
   </main>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="/shared.js"></script>
   <script src="/upload.js"></script>
 </body>
