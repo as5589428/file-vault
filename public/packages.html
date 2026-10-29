@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Packages &amp; Offline node_modules · File Vault</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" href="/logo.png">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" class="brand" title="File Vault">
+        <img src="/logo.png" alt="File Vault" class="brand-logo">
+      </a>
+      <div class="online-users-badge" id="online-users-badge" title="Active users connected to File Vault">
+        <span class="online-indicator-dot"></span>
+        <span class="online-count-val" id="online-users-count">1</span>
+        <span class="online-users-label" id="online-users-label">online</span>
+      </div>
+      <div class="session-timer" id="session-timer" title="Active session duration in this tab">
+        <span class="timer-pulse"></span> <span data-icon="clock"></span> <span id="session-timer-text">00:00:00</span>
+      </div>
+      <div class="storage-meter" id="storage-meter" hidden>
+        <div class="storage-bar" id="storage-bar" role="progressbar"
+             aria-valuemin="0" aria-valuemax="100" aria-label="Storage used">
+          <span class="seg other" id="storage-other"></span>
+          <span class="seg vault" id="storage-vault"></span>
+        </div>
+        <span class="storage-label" id="storage-label"></span>
+      </div>
+      <div class="user-profile-badge" id="user-profile-badge" role="button" tabindex="0" title="Click to change your display name & avatar color">
+        <span class="user-avatar-dot" id="user-avatar-dot"></span>
+        <span class="user-name-text" id="user-name-text">You</span>
+        <span class="user-edit-hint">✎</span>
+      </div>
+      <nav>
+        <a href="/">Upload</a>
+        <a href="/files">Library</a>
+        <a href="/text">Shared text</a>
+        <a href="/payloads">Payloads</a>
+        <a href="/packages" class="active" aria-current="page">Packages</a>
+        <button class="theme-toggle-btn" id="theme-toggle" title="Toggle dark/light mode" aria-label="Toggle theme"></button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wide packages-main-container">
+    <!-- Hero / Intro Banner -->
+    <section class="packages-hero">
+      <div class="packages-hero-text">
+        <div class="packages-hero-badge">
+          <span class="hero-badge-dot"></span>
+          <span>Cloud PC &amp; Zscaler Offline Package Hub</span>
+        </div>
+        <h1>1-Click Node Package Installer</h1>
+        <p class="subtitle">
+          Cannot run <code class="code-inline">npm install</code> on your Cloud PC due to corporate Zscaler or SSL interception?
+          Build complete <code class="code-inline">node_modules.zip</code> bundles on File Vault and install them in 1-click offline!
+        </p>
+      </div>
+
+      <div class="packages-hero-stats">
+        <div class="stat-card">
+          <div class="stat-val" id="stat-bundle-count">0</div>
+          <div class="stat-label">Saved Bundles</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="stat-saved-bytes">0 MB</div>
+          <div class="stat-label">Archive Storage</div>
+        </div>
+        <div class="stat-card highlight">
+          <div class="stat-val">100% Offline</div>
+          <div class="stat-label">Zero Zscaler Registry Block</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sub Navigation Tabs -->
+    <nav class="subtabs packages-subtabs" role="tablist">
+      <button class="subtab-btn active" data-tab="builder" role="tab" aria-selected="true">
+        <span data-icon="box"></span> 1-Click Bundle Builder
+      </button>
+      <button class="subtab-btn" data-tab="bundles" role="tab" aria-selected="false">
+        <span data-icon="archive"></span> Bundles Library &amp; Commands (<span id="bundles-count-tab">0</span>)
+      </button>
+      <button class="subtab-btn" data-tab="single-pack" role="tab" aria-selected="false">
+        <span data-icon="download"></span> Single Package (.tgz)
+      </button>
+      <button class="subtab-btn" data-tab="zscaler-guide" role="tab" aria-selected="false">
+        <span data-icon="shield"></span> Zscaler Bypass Guide
+      </button>
+    </nav>
+
+    <!-- TAB 1: 1-Click Bundle Builder -->
+    <section id="tab-builder" class="tab-pane active" role="tabpanel">
+      <div class="builder-grid">
+        <!-- Left Column: Source Input & Search -->
+        <div class="builder-left-col">
+          <!-- Curated Stacks (1-Click Presets) -->
+          <div class="card preset-stacks-card">
+            <div class="card-head">
+              <h3><span data-icon="server"></span> 1-Click Popular Stacks</h3>
+              <span class="hint">Click to instantly populate packages</span>
+            </div>
+            <div class="preset-cards-grid" id="preset-cards-container">
+              <!-- Rendered via JS -->
+            </div>
+          </div>
+
+          <!-- Package Search & Quick Input -->
+          <div class="card search-package-card">
+            <div class="card-head">
+              <h3><span data-icon="search"></span> Search npm Registry</h3>
+              <span class="hint">Live npm lookup &amp; 1-click add</span>
+            </div>
+            <div class="search-input-wrap">
+              <span class="search-icon" data-icon="search"></span>
+              <input type="text" id="npm-search-input" placeholder="Type package name (e.g. express, cors, dotenv, axios, mongoose)..." autocomplete="off">
+              <button class="btn small" id="npm-search-btn">Search</button>
+            </div>
+            <div id="search-spinner" class="search-spinner" hidden>
+              <div class="spinner-ring"></div>
+              <span>Searching npm registry...</span>
+            </div>
+            <div class="search-results-list" id="search-results-list" hidden>
+              <!-- Dynamic search results -->
+            </div>
+          </div>
+
+          <!-- Alternative: Upload or Paste package.json -->
+          <div class="card package-json-card">
+            <div class="card-head">
+              <h3><span data-icon="code"></span> Or Import from <code class="code-inline">package.json</code></h3>
+              <span class="hint">Drag file or paste your project config</span>
+            </div>
+            <div class="json-dropzone" id="json-dropzone">
+              <div class="drop-icon" data-icon="upload"></div>
+              <p>Drag &amp; drop your project's <strong>package.json</strong> here, or <button type="button" class="btn small secondary" id="choose-json-btn">Browse File</button></p>
+              <input type="file" id="json-file-picker" accept=".json" hidden>
+            </div>
+            <div class="json-paste-toggle-wrap">
+              <button type="button" class="btn text-link small" id="toggle-json-paste-btn">
+                <span>Or paste raw package.json / requirements text</span> &darr;
+              </button>
+            </div>
+            <div id="json-paste-box" class="json-paste-box" hidden>
+              <textarea id="raw-json-textarea" rows="6" placeholder='{ "dependencies": { "express": "^4.21.2", "cors": "^2.8.5" } }'></textarea>
+              <div class="json-paste-actions">
+                <button type="button" class="btn small primary" id="parse-pasted-json-btn">Parse &amp; Add Packages</button>
+                <button type="button" class="btn small" id="clear-pasted-json-btn">Clear</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Selected Packages & 1-Click Build Action -->
+        <div class="builder-right-col">
+          <div class="card build-config-card sticky-card">
+            <div class="card-head">
+              <h3><span data-icon="box"></span> Active Bundle Queue</h3>
+              <button type="button" class="btn small danger-outline" id="clear-basket-btn" title="Clear all packages">Clear All</button>
+            </div>
+
+            <!-- Fast quick-add bar -->
+            <div class="quick-add-wrap">
+              <input type="text" id="quick-add-input" placeholder="Type package name (e.g. lodash@4.17.21) or paste npm i...">
+              <button class="btn small primary" id="quick-add-btn">+ Add</button>
+            </div>
+            <p class="field-hint">You can also paste a full command like <code class="code-inline">npm i express cors dotenv</code></p>
+
+            <!-- Package Basket List -->
+            <div class="basket-container">
+              <div class="basket-header">
+                <span class="basket-count" id="basket-count-label">0 packages selected</span>
+              </div>
+              <div class="basket-list" id="basket-list">
+                <div class="basket-empty-state" id="basket-empty-state">
+                  <div class="empty-icon" data-icon="box"></div>
+                  <p>No packages selected yet.</p>
+                  <span class="hint">Click a popular stack above or search npm to add packages.</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Bundle Settings Form -->
+            <div class="bundle-settings">
+              <div class="form-group">
+                <label for="bundle-name-input">Bundle Archive Name</label>
+                <div class="input-with-ext">
+                  <input type="text" id="bundle-name-input" placeholder="my-project-modules" value="cloudpc-node-modules">
+                  <span class="input-ext">.zip</span>
+                </div>
+              </div>
+
+              <div class="form-options">
+                <label class="checkbox-label" title="Include development packages like nodemon, @types/..., etc.">
+                  <input type="checkbox" id="opt-include-dev" checked>
+                  <span>Include Dev Dependencies</span>
+                </label>
+
+                <label class="checkbox-label" title="Automatically store the generated node_modules.zip in File Vault Library (GridFS)">
+                  <input type="checkbox" id="opt-save-vault" checked>
+                  <span>Save to File Vault Library (<code class="code-inline">/files</code>)</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Big 1-Click Action Button -->
+            <div class="build-action-wrap">
+              <button type="button" class="btn primary build-btn-large" id="btn-start-build" disabled>
+                <span data-icon="box"></span> ⚡ Build node_modules.zip (1-Click)
+              </button>
+              <div class="build-guarantee-note">
+                <span data-icon="shield"></span>
+                <span>File Vault installs &amp; zips dependencies on server, bypassing Cloud PC Zscaler completely.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Bundles Library & Cloud PC Commands -->
+    <section id="tab-bundles" class="tab-pane" role="tabpanel" hidden>
+      <div class="bundles-toolbar card">
+        <div class="search-bar">
+          <span class="search-icon" data-icon="search"></span>
+          <input type="text" id="bundles-search-input" placeholder="Search saved bundles by name or package...">
+        </div>
+        <div class="toolbar-actions">
+          <button class="btn small" id="refresh-bundles-btn"><span data-icon="refresh"></span> Refresh</button>
+        </div>
+      </div>
+
+      <div class="bundles-grid" id="bundles-grid">
+        <!-- Rendered via JS -->
+      </div>
+
+      <div class="bundles-empty-state card" id="bundles-empty" hidden>
+        <div class="empty-icon" data-icon="archive"></div>
+        <h3>No Package Bundles Saved Yet</h3>
+        <p>Use the <strong>1-Click Bundle Builder</strong> tab to create and download your first offline node_modules archive.</p>
+        <button class="btn primary small" id="goto-builder-btn">Open Bundle Builder</button>
+      </div>
+    </section>
+
+    <!-- TAB 3: Single Package (.tgz) Pack -->
+    <section id="tab-single-pack" class="tab-pane" role="tabpanel" hidden>
+      <div class="card single-pack-card">
+        <div class="card-head">
+          <h3><span data-icon="download"></span> Instant Offline Single Package Pack (.tgz)</h3>
+          <span class="hint">Download standalone tarball for offline `npm i ./package.tgz`</span>
+        </div>
+        <p class="desc">
+          If you only need a single dependency archive rather than a full <code class="code-inline">node_modules</code> folder,
+          enter the package name below. File Vault will pack it on the fly into an offline <code class="code-inline">.tgz</code> tarball.
+        </p>
+
+        <div class="single-pack-form">
+          <div class="single-pack-input-wrap">
+            <span class="input-icon" data-icon="box"></span>
+            <input type="text" id="single-pkg-input" placeholder="e.g. lodash@4.17.21, axios, dotenv, express">
+            <button class="btn primary" id="btn-download-tgz">
+              <span data-icon="download"></span> Download .tgz
+            </button>
+          </div>
+          <p class="field-hint">Supports exact versions, tags, and scoped packages: <code class="code-inline">@types/node@latest</code>, <code class="code-inline">bcryptjs@^2.4.3</code></p>
+        </div>
+
+        <div class="offline-install-tip card sub-card">
+          <h4><span data-icon="terminal"></span> How to install on Cloud PC:</h4>
+          <p>Copy the downloaded <code class="code-inline">.tgz</code> file to your Cloud PC and run:</p>
+          <div class="code-snippet-box">
+            <code>npm install ./package-name-1.0.0.tgz --offline</code>
+            <button class="btn small copy-btn" data-copy="npm install ./*.tgz --offline"><span data-icon="copy"></span> Copy</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: Zscaler Bypass & Cloud PC Guide -->
+    <section id="tab-zscaler-guide" class="tab-pane" role="tabpanel" hidden>
+      <div class="card guide-card">
+        <div class="guide-header">
+          <div class="guide-shield-icon" data-icon="shield"></div>
+          <div>
+            <h2>Corporate Zscaler &amp; Cloud PC Survival Guide</h2>
+            <p class="subtitle">Complete solutions for npm network, proxy, and certificate restriction errors in corporate VDI environments.</p>
+          </div>
+        </div>
+
+        <div class="guide-alert-box">
+          <strong>Why is npm failing on your Cloud PC?</strong>
+          <p>
+            Corporate security software like Zscaler acts as a Man-in-the-Middle proxy. It intercepts SSL connections and re-encrypts traffic using an internal corporate Root CA.
+            Node.js and npm bundled CAs do not trust internal proxy certificates by default, triggering errors such as:
+          </p>
+          <div class="error-tags">
+            <span class="error-tag">SELF_SIGNED_CERT_IN_CHAIN</span>
+            <span class="error-tag">UNABLE_TO_VERIFY_LEAF_SIGNATURE</span>
+            <span class="error-tag">CERT_HAS_EXPIRED</span>
+            <span class="error-tag">ECONNREFUSED 127.0.0.1:9000</span>
+          </div>
+        </div>
+
+        <div class="solutions-list">
+          <!-- Solution 1: Recommended File Vault Solution -->
+          <div class="solution-card recommended">
+            <div class="solution-badge">Recommended &amp; 100% Guaranteed</div>
+            <h3>Method 1: 1-Click File Vault node_modules.zip (Zero Network Required)</h3>
+            <p>
+              Download the pre-bundled <code class="code-inline">node_modules.zip</code> from File Vault.
+              When unzipped in your project folder on Cloud PC, Node.js runs natively without making a single network call.
+            </p>
+            <div class="solution-commands">
+              <label>1-Click Cloud PC PowerShell One-Liner (Downloads &amp; Extracts into current directory):</label>
+              <div class="code-snippet-box">
+                <code id="guide-ps-command">Invoke-WebRequest -Uri "http://localhost:3000/api/packages/bundles/&lt;ID&gt;/download" -OutFile "node_modules.zip" -UseBasicParsing; Expand-Archive -Path "node_modules.zip" -DestinationPath . -Force; Remove-Item "node_modules.zip"</code>
+                <button class="btn small copy-btn" id="copy-guide-ps"><span data-icon="copy"></span> Copy PowerShell</button>
+              </div>
+              <label>1-Click CMD / Git Bash:</label>
+              <div class="code-snippet-box">
+                <code id="guide-bash-command">curl -L -o node_modules.zip "http://localhost:3000/api/packages/bundles/&lt;ID&gt;/download" &amp;&amp; tar -xf node_modules.zip &amp;&amp; rm node_modules.zip</code>
+                <button class="btn small copy-btn" id="copy-guide-bash"><span data-icon="copy"></span> Copy Bash</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Solution 2: Bypass Strict SSL -->
+          <div class="solution-card">
+            <h3>Method 2: Bypass npm Strict SSL in Cloud PC Terminal</h3>
+            <p>
+              If your corporate network allows direct HTTPS but Zscaler's certificate causes verification to fail,
+              tell npm and Node to bypass strict SSL verification:
+            </p>
+            <div class="code-snippet-box">
+              <code>npm config set strict-ssl false
+$env:NODE_TLS_REJECT_UNAUTHORIZED = "0"</code>
+              <button class="btn small copy-btn" data-copy="npm config set strict-ssl false`n$env:NODE_TLS_REJECT_UNAUTHORIZED = '0'"><span data-icon="copy"></span> Copy</button>
+            </div>
+          </div>
+
+          <!-- Solution 3: Point npm to Local Zscaler Proxy -->
+          <div class="solution-card">
+            <h3>Method 3: Configure npm Corporate Proxy</h3>
+            <p>
+              If your Cloud PC requires all traffic to route through Zscaler Client Connector (typically on port 9000):
+            </p>
+            <div class="code-snippet-box">
+              <code>npm config set proxy http://127.0.0.1:9000
+npm config set https-proxy http://127.0.0.1:9000</code>
+              <button class="btn small copy-btn" data-copy="npm config set proxy http://127.0.0.1:9000`nnpm config set https-proxy http://127.0.0.1:9000"><span data-icon="copy"></span> Copy</button>
+            </div>
+          </div>
+
+          <!-- Solution 4: Trust Zscaler Root CA -->
+          <div class="solution-card">
+            <h3>Method 4: Trust Corporate Zscaler Root CA Certificate</h3>
+            <p>
+              Export the corporate certificate from Windows Certificate Store:
+            </p>
+            <ol class="guide-steps">
+              <li>Press <kbd class="kbd-badge">Win</kbd> + <kbd class="kbd-badge">R</kbd>, type <code class="code-inline">certmgr.msc</code> and press Enter.</li>
+              <li>Navigate to <strong>Trusted Root Certification Authorities &rarr; Certificates</strong>.</li>
+              <li>Find <strong>Zscaler Root CA</strong>, right click &rarr; <strong>All Tasks &rarr; Export</strong> (choose Base-64 encoded X.509 .CER).</li>
+              <li>Save to e.g. <code class="code-inline">C:\certs\zscaler.cer</code> and configure npm:</li>
+            </ol>
+            <div class="code-snippet-box">
+              <code>npm config set cafile "C:\certs\zscaler.cer"</code>
+              <button class="btn small copy-btn" data-copy='npm config set cafile "C:\certs\zscaler.cer"'><span data-icon="copy"></span> Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Live Build Terminal Modal / Drawer -->
+  <div class="build-modal-overlay" id="build-modal" hidden>
+    <div class="build-modal-card card" role="dialog" aria-modal="true" aria-labelledby="build-modal-title">
+      <div class="build-modal-head">
+        <div class="build-head-left">
+          <span class="build-status-dot pulse" id="build-status-dot"></span>
+          <div>
+            <h3 id="build-modal-title">Building node_modules Bundle...</h3>
+            <span class="build-status-text" id="build-status-text">Resolving dependencies</span>
+          </div>
+        </div>
+        <button class="btn small" id="close-build-modal-btn">&times;</button>
+      </div>
+
+      <div class="build-modal-body">
+        <!-- Progress Steps Tracker -->
+        <div class="build-steps-bar">
+          <div class="step-item" id="step-init">
+            <span class="step-num">1</span>
+            <span class="step-name">Init</span>
+          </div>
+          <div class="step-line"></div>
+          <div class="step-item" id="step-install">
+            <span class="step-num">2</span>
+            <span class="step-name">npm install</span>
+          </div>
+          <div class="step-line"></div>
+          <div class="step-item" id="step-zip">
+            <span class="step-num">3</span>
+            <span class="step-name">Zip Archive</span>
+          </div>
+          <div class="step-line"></div>
+          <div class="step-item" id="step-save">
+            <span class="step-num">4</span>
+            <span class="step-name">Save to Vault</span>
+          </div>
+          <div class="step-line"></div>
+          <div class="step-item" id="step-ready">
+            <span class="step-num">5</span>
+            <span class="step-name">Ready!</span>
+          </div>
+        </div>
+
+        <!-- Terminal Console View -->
+        <div class="build-terminal-container">
+          <div class="terminal-bar">
+            <div class="terminal-dots">
+              <span class="term-dot red"></span>
+              <span class="term-dot yellow"></span>
+              <span class="term-dot green"></span>
+            </div>
+            <span class="terminal-title">Build Console Output</span>
+            <button class="btn tiny" id="copy-logs-btn">Copy Logs</button>
+          </div>
+          <div class="build-logs-viewer" id="build-logs-viewer">
+            <!-- Streamed lines inserted here -->
+          </div>
+        </div>
+
+        <!-- Success Result Section (Hidden until build completes) -->
+        <div class="build-complete-box card" id="build-complete-box" hidden>
+          <div class="complete-header">
+            <div class="complete-icon" data-icon="check"></div>
+            <div>
+              <h4>Your node_modules.zip is Ready!</h4>
+              <p id="complete-summary-text">54 modules bundled &bull; 14.8 MB compressed</p>
+            </div>
+          </div>
+
+          <div class="complete-actions">
+            <a href="#" class="btn primary download-action-btn" id="modal-download-btn">
+              <span data-icon="download"></span> 1-Click Download node_modules.zip
+            </a>
+          </div>
+
+          <div class="complete-commands">
+            <label>⚡ 1-Click Cloud PC PowerShell Command (Direct Download &amp; Extract):</label>
+            <div class="code-snippet-box">
+              <code id="modal-powershell-cmd">Invoke-WebRequest ...</code>
+              <button class="btn small copy-btn" id="modal-copy-ps-btn"><span data-icon="copy"></span> Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/shared.js"></script>
+  <script src="/code-tools.js"></script>
+  <script src="/packages.js"></script>
+</body>
+</html>
+

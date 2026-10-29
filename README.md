@@ -13,7 +13,9 @@ streamed back out on download, never buffered whole in memory.
 | -------- | ------------------------------------------------------------------------- |
 | `/`      | Upload page — drag & drop or browse, multiple files, per-file progress bars |
 | `/files` | Library — every stored file, with search, sorting, paging, download, delete |
-| `/text`  | Shared text & code — pads up to 100,000 lines, updating live for every viewer |
+| `/text`     | Shared text & code — pads up to 100,000 lines, updating live for every viewer |
+| `/payloads` | Enterprise Payload Hub & Sub-Pads for ERP / API test scenarios                |
+| `/packages` | 1-Click Offline Node Package Installer & node_modules.zip bundler for Cloud PC|
 
 ## Setup
 
@@ -62,6 +64,16 @@ Atlas cluster's **Network Access** list has to include your IP.
 | `DELETE` | `/api/pads/:id`             | Remove a pad                                                 |
 | `GET`    | `/api/pads/stats`           | Pad count, total lines, and the configured line limit         |
 | `GET`    | `/api/storage`              | Capacity and occupied bytes behind the nav bar meter          |
+| `GET`    | `/api/packages/search`      | Search npm registry packages (`?q=...&limit=10`)              |
+| `GET`    | `/api/packages/presets`     | Pre-configured popular stacks (Express, Mongo, React, etc.)   |
+| `POST`   | `/api/packages/build`       | Start 1-click `node_modules.zip` build worker                |
+| `GET`    | `/api/packages/builds/:id/stream` | Server-Sent Events (SSE) live build console stream     |
+| `GET`    | `/api/packages/bundles`     | List saved package bundles with search, sorting, and paging   |
+| `GET`    | `/api/packages/bundles/:id/download` | 1-Click download `node_modules.zip` archive           |
+| `DELETE` | `/api/packages/bundles/:id` | Remove a bundle and its stored GridFS file                    |
+| `GET`    | `/api/packages/pack`        | Download standalone `.tgz` tarball (`?package=name@ver`)      |
+| `GET`    | `/api/packages/zscaler-guide` | Corporate Zscaler SSL & proxy troubleshooting cheatsheet     |
+| `GET`    | `/api/packages/stats`       | Aggregate bundle counts, compressed and raw storage stats    |
 
 An upload returns both lists, so one bad file never sinks the batch:
 
@@ -121,6 +133,18 @@ to a plain byte count. Set it to your tier's limit — M0 is 512, M2 is 2048, M5
 The meter refreshes every 20 seconds while the tab is visible, and immediately after
 an upload or a delete.
 
+## Packages (1-Click Offline node_modules for Cloud PC)
+
+`/packages` provides a 1-click package bundler specifically designed for restricted corporate environments (like Cloud PCs, Citrix, or Azure Virtual Desktops) where corporate proxies like **Zscaler** block `npm install` or intercept SSL with self-signed root certificates.
+
+Features:
+- **1-Click Popular Stacks**: Pre-configured Express REST API, MongoDB Full Stack, Vite+React, Testing, Web Scraping, and Dev utility bundles.
+- **npm Registry Search & Basket**: Live autocomplete and multi-package builder.
+- **`package.json` Dropzone**: Drag and drop any project's `package.json` to auto-parse dependencies.
+- **1-Click Cloud PC PowerShell / Bash Command**: One-line command that downloads and unzips `node_modules` directly into the project folder. Once unzipped, Node.js runs 100% offline with zero Zscaler interference.
+- **Single Package `.tgz` Pack**: Instant download of standalone offline `.tgz` tarballs.
+- **Zscaler Survival Guide**: Built-in interactive cheatsheet for configuring `strict-ssl`, proxy ports, and Windows corporate root certificates.
+
 ## Layout
 
 ```
@@ -132,6 +156,7 @@ src/pads.js            Pad limits, line counting, range edits
 src/realtime.js        WebSocket hub: rooms, versioning, debounced saves
 src/routes/files.js    Upload / list / download / delete
 src/routes/pads.js     Pad CRUD, download, polling fallback
+src/routes/packages.js 1-Click offline node_modules bundler & npm search
 src/routes/storage.js  Capacity + occupied bytes for the nav meter
 public/                index.html (upload), files.html (library), text.html (pads)
 ```

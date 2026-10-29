@@ -6,22 +6,24 @@ import { connect, close } from './src/db.js';
 import { filesRouter } from './src/routes/files.js';
 import { padsRouter } from './src/routes/pads.js';
 import { payloadsRouter } from './src/routes/payloads.js';
+import { packagesRouter } from './src/routes/packages.js';
 import { storageRouter } from './src/routes/storage.js';
 import { attachRealtime, closeRealtime, getOnlineCount } from './src/realtime.js';
- 
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
- 
+
 const app = express();
 app.disable('x-powered-by');
- 
+
 // The pads router brings its own JSON parser because a pad body can be
 // megabytes; mounting it first keeps it clear of the 100 KB default below.
 app.use('/api/pads', padsRouter);
 app.use('/api/payloads', payloadsRouter);
- 
+app.use('/api/packages', packagesRouter);
+
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
- 
+
 app.get('/api/config', (_req, res) => {
   res.json({
     maxFileSizeMb: config.maxFileSizeMb,
@@ -43,6 +45,7 @@ app.get('/', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.h
 app.get('/files', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'files.html')));
 app.get('/text', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'text.html')));
 app.get('/payloads', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'payloads.html')));
+app.get('/packages', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'packages.html')));
 
 app.use((_req, res) => res.status(404).json({ error: 'Not found.' }));
 
@@ -66,12 +69,9 @@ const server = await start();
 
 async function start() {
   try {
-    await connect();
+    await connect(true);
   } catch (err) {
-    console.error(`\n[fatal] Could not connect to MongoDB at ${redactedUri()}`);
-    console.error(`        ${err.message}`);
-    console.error('        Check MONGODB_URI in your .env file, then try again.\n');
-    process.exit(1);
+    console.warn(`[db:notice] Initial MongoDB connect failed (${err.message}). Starting server in standalone mode...`);
   }
 
   const listener = app.listen(config.port, () => {
@@ -80,6 +80,7 @@ async function start() {
     console.log(`  Library  ->  http://localhost:${config.port}/files`);
     console.log(`  Shared   ->  http://localhost:${config.port}/text`);
     console.log(`  Payloads ->  http://localhost:${config.port}/payloads`);
+    console.log(`  Packages ->  http://localhost:${config.port}/packages`);
     console.log(`  Limit    ->  ${config.maxFileSizeMb} MB per file, ${config.maxFilesPerRequest} files per upload`);
     console.log(`  Pads     ->  ${config.maxPadLines.toLocaleString()} lines max, live over /ws\n`);
   });
@@ -101,16 +102,19 @@ async function start() {
   return listener;
 }
 
-for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.on(signal, async () => {
-    // WebSocket clients hold the HTTP server open, so they are flushed and
-    // dropped first — otherwise server.close() would never call back.
-    await closeRealtime();
-    // Don't let a stuck connection strand the process.
-    setTimeout(() => process.exit(0), 5000).unref();
-    server.close(async () => {
-      await close();
-      process.exit(0);
-    });
-  });
+async function shutdown(signal) {
+  console.log(`\n[server] ${signal} received, shutting down gracefully...`);
+  try {
+    closeRealtime();
+    await new Promise((resolve) => server.close(resolve));
+    await close();
+    console.log('[server] clean shutdown complete');
+    process.exit(0);
+  } catch (err) {
+    console.error('[server] error during shutdown', err);
+    process.exit(1);
+  }
 }
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
